@@ -9,17 +9,28 @@ import { QuickFilters } from '@/components/QuickFilters';
 import { StatusPanel } from '@/components/StatusPanel';
 import { StyledSelect } from '@/components/StyledSelect';
 import { fetchLatestRun, fetchPapers, fetchStats } from '@/lib/api';
+import { dateRange } from '@/lib/dateRanges';
 import type { IngestionRun, PaperListResponse, PaperQuery, Stats } from '@/types/api';
 
 const emptyFacets: PaperListResponse['facets'] = { journals: [], pools: [], tiers: [], types: [], sources: [], network_methods: [] };
-const defaults: PaperQuery = {
+const initialQuery: PaperQuery = {
   q: '', date_from: '', date_to: '', journal: '', pool: '', tier: '', paper_type: '', source: '',
-  network_method: '', has_abstract: '', has_translation: '', sort: 'published_desc', page: 1, page_size: 25,
+  network_method: '', has_abstract: '', has_translation: '', sort: 'tier', page: 1, page_size: 25,
 };
 
+function defaultQuery(pageSize = 25): PaperQuery {
+  return { ...initialQuery, ...dateRange(7), page_size: pageSize };
+}
+
+function formatPageNumber(value: number): string {
+  return String(value).padStart(2, '0');
+}
+
 export function LiteratureExplorer() {
-  const { t } = useApp();
-  const [query, setQuery] = useState<PaperQuery>(defaults);
+  const { locale, t } = useApp();
+  const [query, setQuery] = useState<PaperQuery>(initialQuery);
+  const [defaultPageSize, setDefaultPageSize] = useState(25);
+  const [initialized, setInitialized] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [data, setData] = useState<PaperListResponse | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
@@ -30,26 +41,32 @@ export function LiteratureExplorer() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const fromUrl = { ...defaults };
-    Object.keys(defaults).forEach((key) => {
+    const responsivePageSize = window.matchMedia('(max-width: 639px)').matches ? 10 : 25;
+    const baseline = defaultQuery(responsivePageSize);
+    const fromUrl = { ...baseline };
+    Object.keys(baseline).forEach((key) => {
       const value = params.get(key);
       if (value !== null) {
         if (key === 'page' || key === 'page_size') fromUrl[key] = Number(value) as never;
         else fromUrl[key as keyof PaperQuery] = value as never;
       }
     });
+    setDefaultPageSize(responsivePageSize);
     setQuery(fromUrl);
+    setInitialized(true);
   }, []);
 
   useEffect(() => {
+    if (!initialized) return;
     const controller = new AbortController();
     Promise.all([fetchStats(controller.signal), fetchLatestRun(controller.signal)])
       .then(([statsValue, runValue]) => { setStats(statsValue); setRun(runValue); })
       .catch((reason: unknown) => { if ((reason as Error).name !== 'AbortError') setRun(null); });
     return () => controller.abort();
-  }, [reload]);
+  }, [initialized, reload]);
 
   useEffect(() => {
+    if (!initialized) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       setLoading(true);
@@ -60,25 +77,33 @@ export function LiteratureExplorer() {
         .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     }, 220);
     const params = new URLSearchParams();
+    const baseline = defaultQuery(defaultPageSize);
     Object.entries(query).forEach(([key, value]) => {
-      const defaultValue = defaults[key as keyof PaperQuery];
+      const defaultValue = baseline[key as keyof PaperQuery];
       if (value !== '' && value !== defaultValue) params.set(key, String(value));
     });
     window.history.replaceState(null, '', `${window.location.pathname}${params.size ? `?${params}` : ''}`);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [query, reload]);
+  }, [defaultPageSize, initialized, query, reload]);
 
   const update = useCallback((patch: Partial<PaperQuery>) => {
     setQuery((current) => ({ ...current, ...patch, page: patch.page ?? 1 }));
   }, []);
-  const clear = useCallback(() => setQuery((current) => ({ ...defaults, q: current.q, sort: current.sort })), []);
+  const clear = useCallback(() => setQuery((current) => ({ ...defaultQuery(defaultPageSize), q: current.q })), [defaultPageSize]);
   const totalPages = useMemo(() => Math.max(1, Math.ceil((data?.total || 0) / query.page_size)), [data?.total, query.page_size]);
   const pageOptions = useMemo(
     () => Array.from({ length: totalPages }, (_, index) => {
       const page = index + 1;
-      return { value: String(page), label: `${t.page} ${page} / ${totalPages}` };
+      return { value: String(page), label: `${t.page} ${formatPageNumber(page)} / ${formatPageNumber(totalPages)}` };
     }),
     [t.page, totalPages],
+  );
+  const pageSizeOptions = useMemo(
+    () => [10, 25, 50, 100].map((size) => ({
+      value: String(size),
+      label: locale === 'zh' ? `每页 ${size} 篇` : `${size} per page`,
+    })),
+    [locale],
   );
 
   return (
@@ -101,7 +126,7 @@ export function LiteratureExplorer() {
 
         <QuickFilters query={query} update={update} total={data?.total} grandTotal={stats?.papers} />
 
-        <div className="mt-5 space-y-5" aria-live="polite">
+        <div className="mt-7 space-y-5 sm:mt-8" aria-live="polite">
           {loading ? Array.from({ length: 3 }).map((_, index) => <PaperSkeleton key={index} />) : error ? (
             <State title={t.errorTitle} text={t.errorText}><button type="button" onClick={() => setReload((value) => value + 1)} className="action-button mt-4">{t.retry}</button></State>
           ) : !data?.items.length ? (
@@ -110,16 +135,23 @@ export function LiteratureExplorer() {
         </div>
 
         {!loading && !error && data && data.total > 0 && (
-          <nav className="mt-8 grid grid-cols-[auto_minmax(0,10rem)_auto] items-center justify-between gap-2 border-t border-neutral-200 pt-5 sm:grid-cols-[auto_11rem_auto]" aria-label="Pagination">
-            <button type="button" disabled={query.page <= 1} onClick={() => update({ page: query.page - 1 })} className="action-button disabled:cursor-not-allowed disabled:opacity-40">{t.previous}</button>
+          <nav className="mt-9 grid grid-cols-[minmax(0,1fr)_9rem_minmax(0,1fr)] items-center gap-2 border-t border-neutral-200 pt-5 sm:grid-cols-[auto_minmax(0,10rem)_minmax(0,9rem)_auto]" aria-label="Pagination">
+            <button type="button" disabled={query.page <= 1} onClick={() => update({ page: query.page - 1 })} className="action-button order-1 min-h-10 justify-self-start justify-center disabled:cursor-not-allowed disabled:opacity-40">{t.previous}</button>
             <StyledSelect
               value={String(query.page)}
               options={pageOptions}
               onChange={(value) => update({ page: Number(value) })}
-              ariaLabel={`${t.page} ${query.page} / ${totalPages}`}
-              wrapperClassName="!mt-0 min-w-0"
+              ariaLabel={`${t.page} ${formatPageNumber(query.page)} / ${formatPageNumber(totalPages)}`}
+              wrapperClassName="!mt-0 order-2 w-36 min-w-0 justify-self-center"
             />
-            <button type="button" disabled={query.page >= totalPages} onClick={() => update({ page: query.page + 1 })} className="action-button disabled:cursor-not-allowed disabled:opacity-40">{t.next}</button>
+            <StyledSelect
+              value={String(query.page_size)}
+              options={pageSizeOptions}
+              onChange={(value) => update({ page_size: Number(value) })}
+              ariaLabel={t.pageSize}
+              wrapperClassName="!mt-0 order-4 col-span-3 w-36 min-w-0 justify-self-center sm:order-3 sm:col-span-1"
+            />
+            <button type="button" disabled={query.page >= totalPages} onClick={() => update({ page: query.page + 1 })} className="action-button order-3 min-h-10 justify-self-end justify-center disabled:cursor-not-allowed disabled:opacity-40 sm:order-4">{t.next}</button>
           </nav>
         )}
       </section>

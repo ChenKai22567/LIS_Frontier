@@ -19,21 +19,29 @@ export function StatusPanel({ run, stats }: { run: IngestionRun | null | undefin
         <h2 className="font-serif text-2xl font-semibold text-primary">{t.runStatus}</h2>
         {run && (run.status === 'success' ? <CheckCircleIcon className="h-5 w-5 text-emerald-600" /> : <ExclamationTriangleIcon className="h-5 w-5 text-amber-600" />)}
       </div>
-      <div className="mt-5 grid gap-x-8 gap-y-5 border-l-2 border-accent pl-5 sm:grid-cols-2 lg:grid-cols-4">
-        {summary.map((item) => <StatusItem key={item.label} label={item.label} value={item.value} icon={item.icon} />)}
-      </div>
-      {!run ? <p className="mt-4 text-sm text-neutral-500">{t.noRun}</p> : (
-        <div className="mt-6 grid gap-x-8 gap-y-5 border-l-2 border-neutral-200 pl-5 sm:grid-cols-2 lg:grid-cols-4">
-          <StatusItem label={t.successfulJournals} value={`${run.journals_succeeded}/${run.journals_total}`} />
-          <StatusItem label={t.failedJournals} value={String(run.journals_failed)} />
-          <StatusItem label={t.added} value={String(run.inserted)} />
-          <StatusItem label={t.rateLimited} value={String(run.rate_limited)} />
+      <div className="mt-5 grid grid-cols-2 gap-x-4 sm:block">
+        <div className="min-w-0 border-l-2 border-accent pl-4 sm:pl-5">
+          <h3 className="text-xs font-semibold text-primary">{t.updateStats}</h3>
+          <div className="mt-4 grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
+            {summary.map((item) => <StatusItem key={item.label} label={item.label} value={item.value} icon={item.icon} />)}
+          </div>
         </div>
-      )}
+        <div className="min-w-0 border-l-2 border-neutral-200 pl-4 sm:mt-6 sm:pl-5">
+          <h3 className="text-xs font-semibold text-primary">{t.successReport}</h3>
+          {!run ? <p className="mt-4 text-sm text-neutral-500">{t.noRun}</p> : (
+            <div className="mt-4 grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
+              <StatusItem label={t.successfulJournals} value={`${run.journals_succeeded}/${run.journals_total}`} />
+              <StatusItem label={t.failedJournals} value={String(run.journals_failed)} />
+              <StatusItem label={t.added} value={String(run.inserted)} />
+              <StatusItem label={t.rateLimited} value={String(run.rate_limited)} />
+            </div>
+          )}
+        </div>
+      </div>
     </section>
   );
 }
 
 function StatusItem({ label, value, icon }: { label: string; value?: string; icon?: React.ReactNode }) {
-  return <div><p className="flex items-center gap-1.5 text-xs text-neutral-500">{icon}{label}</p><p className="tabular mt-1 text-base font-semibold text-primary">{value === undefined ? <span className="skeleton inline-block h-5 w-14" /> : value}</p></div>;
+  return <div className="min-w-0"><p className="flex items-center gap-1.5 text-xs text-neutral-500">{icon}{label}</p><p className="tabular mt-1 break-words text-sm font-semibold text-primary sm:text-base">{value === undefined ? <span className="skeleton inline-block h-5 w-14" /> : value}</p></div>;
 }

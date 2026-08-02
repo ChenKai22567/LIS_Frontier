@@ -24,6 +24,8 @@ v1 API 只允许读取，统一前缀为 `/api/v1`。生产环境由 Caddy 对 A
 
 响应包含 `items`、`total`、`page`、`page_size`、全部筛选分面以及 `last_updated_at`。筛选条件与页码由前端同步到 URL，可以复制链接复现结果。
 
+本地 Agent 可使用 [LIS-Frontier-Skill](https://github.com/ChenKai22567/LIS-Frontier-Skill) 顺序读取这些接口。生产环境凭据必须通过 Agent 进程的 `LIS_FRONTIER_USERNAME`、`LIS_FRONTIER_PASSWORD` 环境变量提供，禁止放入 URL 或周报文件。
+
 示例：
 
 ```text

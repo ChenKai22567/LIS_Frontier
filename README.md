@@ -10,6 +10,7 @@
 - `core / proxy / eco / other` 可解释分级，并保存命中词作为判定依据。
 - DeepSeek 二次判定社会网络分析与复杂网络分析，仅高置信度结果成为正式标签。
 - 中英文、明暗主题、URL 同步搜索/筛选/排序/分页，并提供详情、摘要与 BibTeX。
+- 默认显示近 7 天并按相关性排序；手机端 10 篇/页、桌面端 25 篇/页，页码和每页数量均可选择。
 - Docker Compose 部署、Caddy HTTPS + 多用户 Basic Auth、PostgreSQL 持久卷与本机加密备份。
 
 ## 文档导航
@@ -132,6 +133,10 @@ docker compose exec backup /scripts/verify-backup.sh /backups/daily/具体文件
 - `GET /api/v1/health`
 
 列表接口支持 `q`、日期、期刊、期刊池、相关性、类型、来源、摘要/译文状态、排序与分页。v1 不提供写入接口。
+
+## 本地 Agent 周报
+
+[LIS-Frontier-Skill](https://github.com/ChenKai22567/LIS-Frontier-Skill) 通过上述只读 API 生成最近一周与上一等长窗口的可追溯对比，支持主题趋势、期刊池动态、社会/复杂网络方法、用户指定方向、文章检索与单篇详情。生产站账号只通过本地环境变量注入 Skill，不写入提示词、命令行或仓库。
 
 ## License
 
