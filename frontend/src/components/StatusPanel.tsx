@@ -1,0 +1,39 @@
+'use client';
+
+import { CheckCircleIcon, ClockIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
+import { useApp } from '@/components/AppProviders';
+import { formatDateTime } from '@/lib/labels';
+import type { IngestionRun, Stats } from '@/types/api';
+
+export function StatusPanel({ run, stats }: { run: IngestionRun | null | undefined; stats: Stats | null }) {
+  const { locale, t } = useApp();
+  const summary = [
+    { label: t.papers, value: stats ? String(stats.papers) : undefined },
+    { label: t.journals, value: stats ? String(stats.journals) : undefined },
+    { label: t.corePapers, value: stats ? String(stats.core) : undefined },
+    { label: t.updated, value: stats ? formatDateTime(stats.last_updated_at, locale) : undefined, icon: <ClockIcon className="h-4 w-4" /> },
+  ];
+  return (
+    <section id="status" className="scroll-mt-24 border-t border-neutral-200 pt-10">
+      <div className="flex items-center gap-3">
+        <h2 className="font-serif text-2xl font-semibold text-primary">{t.runStatus}</h2>
+        {run && (run.status === 'success' ? <CheckCircleIcon className="h-5 w-5 text-emerald-600" /> : <ExclamationTriangleIcon className="h-5 w-5 text-amber-600" />)}
+      </div>
+      <div className="mt-5 grid gap-x-8 gap-y-5 border-l-2 border-accent pl-5 sm:grid-cols-2 lg:grid-cols-4">
+        {summary.map((item) => <StatusItem key={item.label} label={item.label} value={item.value} icon={item.icon} />)}
+      </div>
+      {!run ? <p className="mt-4 text-sm text-neutral-500">{t.noRun}</p> : (
+        <div className="mt-6 grid gap-x-8 gap-y-5 border-l-2 border-neutral-200 pl-5 sm:grid-cols-2 lg:grid-cols-4">
+          <StatusItem label={t.successfulJournals} value={`${run.journals_succeeded}/${run.journals_total}`} />
+          <StatusItem label={t.failedJournals} value={String(run.journals_failed)} />
+          <StatusItem label={t.added} value={String(run.inserted)} />
+          <StatusItem label={t.rateLimited} value={String(run.rate_limited)} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+function StatusItem({ label, value, icon }: { label: string; value?: string; icon?: React.ReactNode }) {
+  return <div><p className="flex items-center gap-1.5 text-xs text-neutral-500">{icon}{label}</p><p className="tabular mt-1 text-base font-semibold text-primary">{value === undefined ? <span className="skeleton inline-block h-5 w-14" /> : value}</p></div>;
+}

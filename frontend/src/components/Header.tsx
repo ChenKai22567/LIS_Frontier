@@ -1,0 +1,69 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  Bars3Icon,
+  ComputerDesktopIcon,
+  MoonIcon,
+  SunIcon,
+  XMarkIcon,
+} from '@heroicons/react/24/outline';
+import { useApp } from '@/components/AppProviders';
+import { LanguageToggle } from '@/components/LanguageToggle';
+
+export function Header() {
+  const { theme, toggleTheme, t } = useApp();
+  const [open, setOpen] = useState(false);
+  const nav = [
+    { href: '/', label: t.library },
+    { href: '/#status', label: t.status },
+    { href: 'https://624work.club/', label: t.blog, external: true },
+  ];
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-transparent bg-background/88 backdrop-blur-xl supports-[backdrop-filter]:bg-background/78">
+      <nav aria-label="Main navigation" className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:h-20 lg:px-8">
+        <Link href="/" className="font-serif text-xl font-semibold tracking-tight text-primary transition-colors hover:text-accent lg:text-2xl">
+          {t.brand}
+        </Link>
+        <div className="hidden items-center gap-1 lg:flex">
+          {nav.map((item) => (
+            item.external ? (
+              <a key={item.href} href={item.href} target="_blank" rel="noreferrer" className="nav-link">{item.label}</a>
+            ) : (
+              <Link key={item.href} href={item.href} className="nav-link">{item.label}</Link>
+            )
+          ))}
+          <div className="ml-2"><LanguageToggle /></div>
+          <button type="button" onClick={toggleTheme} className="icon-button" title={t.toggleTheme} aria-label={t.toggleTheme}>
+            {theme === 'dark' ? <MoonIcon className="h-4 w-4" /> : <SunIcon className="h-4 w-4" />}
+          </button>
+        </div>
+        <div className="flex items-center gap-2 lg:hidden">
+          <LanguageToggle />
+          <button type="button" onClick={toggleTheme} className="icon-button" aria-label={t.toggleTheme}>
+            {theme === 'dark' ? <MoonIcon className="h-4 w-4" /> : <ComputerDesktopIcon className="h-4 w-4" />}
+          </button>
+          <button type="button" onClick={() => setOpen((value) => !value)} className="icon-button" aria-label={t.openMenu} aria-expanded={open}>
+            {open ? <XMarkIcon className="h-5 w-5" /> : <Bars3Icon className="h-5 w-5" />}
+          </button>
+        </div>
+      </nav>
+      <AnimatePresence>
+        {open && (
+          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden border-t border-neutral-200 bg-background lg:hidden">
+            <div className="mx-auto grid max-w-7xl gap-1 px-4 py-3 sm:px-6 lg:px-8">
+              {nav.map((item) => item.external ? (
+                <a key={item.href} href={item.href} target="_blank" rel="noreferrer" className="mobile-nav-link">{item.label}</a>
+              ) : (
+                <Link key={item.href} href={item.href} onClick={() => setOpen(false)} className="mobile-nav-link">{item.label}</Link>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </header>
+  );
+}

@@ -1,0 +1,113 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { ArrowLeftIcon, ArrowTopRightOnSquareIcon, ClipboardDocumentIcon } from '@heroicons/react/24/outline';
+import { useApp } from '@/components/AppProviders';
+import { fetchPaper } from '@/lib/api';
+import { formatDate, formatDateTime, networkMethodLabel, poolLabel, tierLabel } from '@/lib/labels';
+import type { PaperDetail } from '@/types/api';
+
+export function PaperDetailView() {
+  const params = useSearchParams();
+  const id = params.get('id') || '';
+  const { locale, t } = useApp();
+  const [paper, setPaper] = useState<PaperDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    if (!id) { setLoading(false); setError(true); return; }
+    const controller = new AbortController();
+    setLoading(true);
+    fetchPaper(id, controller.signal)
+      .then(setPaper)
+      .catch((reason: unknown) => { if ((reason as Error).name !== 'AbortError') setError(true); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [id]);
+
+  if (loading) return <DetailSkeleton />;
+  if (error || !paper) return <main id="main-content" className="mx-auto max-w-4xl px-4 py-20 text-center"><h1 className="font-serif text-3xl font-semibold">{t.notFound}</h1><Link href="/" className="action-button mt-6"><ArrowLeftIcon className="h-4 w-4" />{t.back}</Link></main>;
+
+  const primaryTitle = locale === 'zh' && paper.title_zh ? paper.title_zh : paper.title;
+  return (
+    <main id="main-content" className="mx-auto max-w-4xl px-4 pb-12 pt-12 sm:px-6 sm:pt-16 lg:px-8 lg:pt-20">
+      <Link href="/" className="inline-flex items-center gap-2 text-sm font-medium text-neutral-500 transition-colors hover:text-accent"><ArrowLeftIcon className="h-4 w-4" />{t.back}</Link>
+      <article className="mt-8">
+        <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:gap-5">
+          <h1 className="text-balance font-serif text-3xl font-semibold leading-tight tracking-tight text-primary sm:text-4xl">{primaryTitle}</h1>
+          <div className="flex w-full shrink-0 flex-wrap items-center justify-start gap-2 pt-1 sm:w-auto sm:justify-end sm:pt-2">
+            <span className="tag !text-accent">{tierLabel(paper.tier, locale)}</span>
+            <span className="tag">{poolLabel(paper.pool, locale)}</span>
+            <span className="tabular text-sm font-medium text-neutral-500">{paper.year || '—'}</span>
+          </div>
+        </div>
+        {primaryTitle !== paper.title && <p className="mt-4 text-lg leading-relaxed text-neutral-500">{paper.title}</p>}
+        <p className="mt-5 leading-7 text-neutral-600 dark:text-neutral-500">{paper.authors.join(', ')}</p>
+        <p className="mt-1 font-medium text-accent">{paper.journal_name}</p>
+        <div className="mt-6 flex flex-wrap gap-2">
+          {paper.canonical_url && <a href={paper.canonical_url} target="_blank" rel="noreferrer" className="action-button"><ArrowTopRightOnSquareIcon className="h-4 w-4" />{t.original}</a>}
+          <span className="action-tag !text-neutral-600 dark:!text-neutral-400">{paper.paper_type}</span>
+          {(paper.method_tags || []).map((tag) => <span key={tag} className="action-tag">{networkMethodLabel(tag, locale)}</span>)}
+        </div>
+
+        <DetailSection title={t.abstract}>
+          {paper.abstract_zh && locale === 'zh' && <p>{paper.abstract_zh}</p>}
+          {paper.abstract && <p className={paper.abstract_zh && locale === 'zh' ? 'mt-5 border-t border-neutral-200 pt-5 text-neutral-500' : ''}>{paper.abstract}</p>}
+          {!paper.abstract && !paper.abstract_zh && <p className="text-neutral-500">{t.noAbstract}</p>}
+        </DetailSection>
+
+        <DetailSection title={t.metadata}>
+          <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+            <Meta label="DOI" value={paper.doi || '—'} />
+            <Meta label={t.published} value={formatDate(paper.publication_date, locale)} />
+            <Meta label={t.discovered} value={formatDateTime(paper.discovered_at, locale)} />
+            <Meta label={t.citations} value={String(paper.citation_count)} />
+            <Meta label={t.source} value={paper.source_names.join(', ') || paper.primary_source} />
+            <Meta label="Abstract source" value={paper.abstract_source || '—'} />
+          </dl>
+        </DetailSection>
+
+        <DetailSection title={t.keywords}>
+          <div className="flex flex-wrap gap-2">{paper.keywords.length ? paper.keywords.map((keyword) => <span key={keyword} className="tag">{keyword}</span>) : <span className="text-sm text-neutral-500">—</span>}</div>
+        </DetailSection>
+
+        <DetailSection title={t.sourceRecords}>
+          <ul className="space-y-3">{paper.source_records.map((source) => <li key={source.source} className="flex flex-col justify-between gap-1 border-b border-neutral-200 pb-3 text-sm sm:flex-row"><span className="font-medium text-primary">{source.source}</span><span className="break-all text-neutral-500">{source.external_id || '—'} · {formatDateTime(source.fetched_at, locale)}</span></li>)}</ul>
+        </DetailSection>
+
+        <DetailSection title={t.bibtex}>
+          <div className="relative rounded-lg bg-neutral-50 p-5 dark:bg-neutral-800"><pre className="overflow-x-auto whitespace-pre-wrap pr-8 font-mono text-xs leading-6 text-neutral-600 dark:text-neutral-500">{paper.bibtex}</pre><button type="button" onClick={() => navigator.clipboard.writeText(paper.bibtex)} className="absolute right-3 top-3 rounded-md p-2 text-neutral-500 hover:bg-background hover:text-accent" aria-label={t.copy}><ClipboardDocumentIcon className="h-4 w-4" /></button></div>
+        </DetailSection>
+
+        <DetailSection title={t.classification}>
+          <div className="flex flex-wrap gap-2">{paper.relevance_reasons.length ? paper.relevance_reasons.map((reason) => <span key={reason} className="tag">{reason}</span>) : <span className="text-sm text-neutral-500">—</span>}</div>
+        </DetailSection>
+
+        <DetailSection title={t.networkAssessment}>
+          <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+            <Meta label={t.networkMethod} value={(paper.method_tags || []).length ? paper.method_tags.map((tag) => networkMethodLabel(tag, locale)).join(', ') : '—'} />
+            <Meta label={t.assessmentStatus} value={paper.method_tag_status || '—'} />
+            <Meta label={t.confidence} value={typeof paper.method_tag_confidence === 'number' ? `${Math.round(paper.method_tag_confidence * 100)}%` : '—'} />
+            <Meta label={t.assessmentSource} value={[paper.method_tag_source, paper.method_tag_model].filter(Boolean).join(' · ') || '—'} />
+          </dl>
+          <div className="mt-4 flex flex-wrap gap-2">{(paper.method_tag_reasons || []).map((reason) => <span key={reason} className="tag">{reason}</span>)}</div>
+        </DetailSection>
+      </article>
+    </main>
+  );
+}
+
+function DetailSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return <section className="mt-12 border-t border-neutral-200 pt-7"><h2 className="font-serif text-2xl font-semibold text-primary">{title}</h2><div className="mt-4 text-sm leading-7 text-neutral-600 dark:text-neutral-500">{children}</div></section>;
+}
+
+function Meta({ label, value }: { label: string; value: string }) {
+  return <div><dt className="text-xs font-medium text-neutral-500">{label}</dt><dd className="tabular mt-1 break-words text-sm text-primary">{value}</dd></div>;
+}
+
+function DetailSkeleton() {
+  return <main id="main-content" className="mx-auto max-w-4xl px-4 py-20"><div className="skeleton h-5 w-28" /><div className="skeleton mt-10 h-12 w-4/5" /><div className="skeleton mt-5 h-5 w-1/2" /><div className="skeleton mt-14 h-40 w-full" /></main>;
+}

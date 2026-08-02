@@ -1,0 +1,21 @@
+{
+  "candidate_terms": [
+    "network", "networks", "graph", "graphs", "centrality", "community detection",
+    "node", "nodes", "edge", "edges", "topology", "relational data", "dyadic",
+    "网络", "图分析", "中心性", "社区发现", "节点", "拓扑"
+  ],
+  "tags": {
+    "social-network-analysis": [
+      "social network analysis", "social network", "social networks", "SNA",
+      "co-authorship network", "coauthor network", "collaboration network",
+      "interpersonal network", "ego network", "organizational network",
+      "actor network", "社会网络分析", "社会网络", "合作网络", "共著网络"
+    ],
+    "complex-network-analysis": [
+      "complex network analysis", "complex network", "complex networks", "network science",
+      "multilayer network", "multiplex network", "scale-free network", "small-world network",
+      "temporal network", "dynamic network", "network topology", "network robustness",
+      "community detection", "复杂网络分析", "复杂网络", "多层网络", "网络科学"
+    ]
+  }
+}

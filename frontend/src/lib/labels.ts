@@ -1,0 +1,50 @@
+import type { Locale } from '@/lib/i18n';
+
+const poolLabels: Record<string, [string, string]> = {
+  'patent-tech-mining': ['专利技术挖掘', 'Patent & technology mining'],
+  'bibliometrics-evaluation': ['文献计量与评价', 'Bibliometrics & evaluation'],
+  'science-policy-innovation': ['科技政策与创新', 'Science policy & innovation'],
+  'info-methods-datamining': ['信息方法与数据挖掘', 'Information methods & data mining'],
+  'ai-usage-behavior': ['AI 使用行为', 'AI use & behavior'],
+  'complex-network-analysis': ['复杂网络分析', 'Complex network analysis'],
+  'knowledge-graph-semantic': ['知识图谱与语义', 'Knowledge graph & semantics'],
+  'comprehensive-high-impact': ['综合高影响力', 'High-impact multidisciplinary'],
+};
+
+const tierLabels: Record<string, [string, string]> = {
+  core: ['核心', 'Core'],
+  proxy: ['邻近', 'Adjacent'],
+  eco: ['背景', 'Context'],
+  other: ['其他', 'Other'],
+};
+
+const networkMethodLabels: Record<string, [string, string]> = {
+  'social-network-analysis': ['社会网络分析', 'Social network analysis'],
+  'complex-network-analysis': ['复杂网络分析', 'Complex network analysis'],
+};
+
+export function poolLabel(value: string, locale: Locale): string {
+  return poolLabels[value]?.[locale === 'zh' ? 0 : 1] || value;
+}
+
+export function tierLabel(value: string, locale: Locale): string {
+  return tierLabels[value]?.[locale === 'zh' ? 0 : 1] || value;
+}
+
+export function networkMethodLabel(value: string, locale: Locale): string {
+  return networkMethodLabels[value]?.[locale === 'zh' ? 0 : 1] || value;
+}
+
+export function formatDate(value: string | null, locale: Locale): string {
+  if (!value) return '—';
+  return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
+    year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC',
+  }).format(new Date(`${value}T00:00:00Z`));
+}
+
+export function formatDateTime(value: string | null, locale: Locale): string {
+  if (!value) return '—';
+  return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
+    year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+  }).format(new Date(value));
+}

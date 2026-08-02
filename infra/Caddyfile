@@ -1,0 +1,33 @@
+{$SITE_ADDRESS:lis.624work.club} {
+    encode zstd gzip
+
+    basic_auth {
+        import /etc/caddy/users.caddy
+    }
+
+    @api path /api/*
+    handle @api {
+        reverse_proxy api:8000
+    }
+
+    handle {
+        root * /srv
+        try_files {path} {path}.html {path}/index.html /index.html
+        file_server
+    }
+
+    header {
+        -Server
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy strict-origin-when-cross-origin
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
+        Content-Security-Policy "default-src 'self'; connect-src 'self'; font-src 'self' data:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    }
+
+    log {
+        output stdout
+        format console
+    }
+}

@@ -1,0 +1,4 @@
+# Generate each hash with:
+# docker run --rm caddy:2.10 caddy hash-password --plaintext 'your-password'
+researcher $2a$14$replaceWithARealCaddyBcryptHash000000000000000000000000
+# colleague $2a$14$replaceWithAnotherHash000000000000000000000000000
