@@ -56,11 +56,13 @@ class PaperDetail(PaperSummary):
 class FacetOption(BaseModel):
     value: str
     count: int
+    group: str = ""
 
 
 class PaperFacets(BaseModel):
     journals: list[FacetOption] = Field(default_factory=list)
     pools: list[FacetOption] = Field(default_factory=list)
+    years: list[FacetOption] = Field(default_factory=list)
     tiers: list[FacetOption] = Field(default_factory=list)
     types: list[FacetOption] = Field(default_factory=list)
     sources: list[FacetOption] = Field(default_factory=list)
@@ -102,6 +104,7 @@ class RunResponse(BaseModel):
     inserted: int
     updated: int
     duplicates: int
+    requeued_for_enrichment: int
     rate_limited: int
     truncated: bool
     errors: list[dict] = Field(default_factory=list)

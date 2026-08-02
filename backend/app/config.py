@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     method_tag_batch_size: int = Field(default=10, ge=1, le=25)
     enrichment_batch_size: int = Field(default=100, ge=10, le=500)
     enrichment_idle_seconds: int = Field(default=300, ge=10, le=3600)
+    enrichment_requeue_days: int = Field(default=180, ge=1, le=730)
     auto_backfill_on_empty: bool = True
     run_scheduled_ingestion: bool = True
 

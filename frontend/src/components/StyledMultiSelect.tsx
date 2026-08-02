@@ -1,0 +1,151 @@
+'use client';
+
+import { useId, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { CheckIcon, ChevronDownIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
+
+export interface StyledMultiSelectOption {
+  value: string;
+  label: string;
+  meta?: string;
+  description?: string;
+}
+
+interface Props {
+  values: string[];
+  options: StyledMultiSelectOption[];
+  onChange: (values: string[]) => void;
+  ariaLabel: string;
+  allLabel: string;
+  selectedLabel: (count: number) => string;
+  doneLabel: string;
+  searchable?: boolean;
+  searchPlaceholder?: string;
+  emptyLabel?: string;
+  wrapperClassName?: string;
+}
+
+export function StyledMultiSelect({
+  values,
+  options,
+  onChange,
+  ariaLabel,
+  allLabel,
+  selectedLabel,
+  doneLabel,
+  searchable = false,
+  searchPlaceholder = '',
+  emptyLabel = '',
+  wrapperClassName = '',
+}: Props) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const menuId = useId();
+  const selected = options.filter((option) => values.includes(option.value));
+  const filtered = useMemo(() => {
+    const needle = search.trim().toLocaleLowerCase();
+    if (!needle) return options;
+    return options.filter((option) => `${option.label} ${option.description || ''}`.toLocaleLowerCase().includes(needle));
+  }, [options, search]);
+  const summary = values.length === 0
+    ? allLabel
+    : selected.length === 1
+      ? selected[0].label
+      : selected.length === 2
+        ? selected.map((option) => option.label).join(' · ')
+        : selectedLabel(values.length);
+
+  const toggle = (value: string) => {
+    onChange(values.includes(value) ? values.filter((item) => item !== value) : [...values, value]);
+  };
+
+  return (
+    <div className={`relative mt-1.5 ${wrapperClassName}`}>
+      <motion.button
+        whileTap={{ scale: 0.99 }}
+        type="button"
+        onClick={() => setOpen((current) => !current)}
+        className="flex min-h-10 w-full items-center justify-between gap-3 rounded-lg border border-neutral-200 bg-background px-3 py-2 text-left text-sm text-neutral-700 transition-all duration-200 hover:border-accent hover:bg-neutral-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 dark:border-[rgba(148,163,184,0.24)] dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
+        aria-label={ariaLabel}
+        aria-expanded={open}
+        aria-controls={menuId}
+      >
+        <span className="min-w-0 flex-1 truncate">{summary}</span>
+        {values.length > 0 && <span className="tabular shrink-0 rounded bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent">{values.length}</span>}
+        <ChevronDownIcon className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+      </motion.button>
+
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            id={menuId}
+            initial={{ opacity: 0, scale: 0.97, y: -8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: -8 }}
+            className="absolute left-0 right-0 z-50 mt-2 min-w-full overflow-hidden rounded-lg border border-neutral-200 bg-background shadow-lg dark:border-[rgba(148,163,184,0.24)] dark:bg-neutral-800"
+            role="listbox"
+            aria-multiselectable="true"
+          >
+            {searchable && (
+              <div className="border-b border-neutral-200 p-2 dark:border-[rgba(148,163,184,0.18)]">
+                <label className="relative block">
+                  <MagnifyingGlassIcon className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
+                  <input
+                    type="search"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder={searchPlaceholder}
+                    className="min-h-9 w-full rounded-md border border-neutral-200 bg-neutral-50 py-1.5 pl-8 pr-3 text-xs text-neutral-700 outline-none transition-colors placeholder:text-neutral-400 focus:border-accent dark:border-[rgba(148,163,184,0.2)] dark:bg-neutral-900 dark:text-neutral-200"
+                  />
+                </label>
+              </div>
+            )}
+            <div className="max-h-64 overflow-y-auto py-1">
+              <button
+                type="button"
+                onClick={() => onChange([])}
+                className={`flex w-full items-center gap-3 px-3 py-2 text-left text-sm transition-colors duration-200 hover:bg-neutral-50 dark:hover:bg-neutral-700 ${values.length === 0 ? 'bg-accent/10 text-accent' : 'text-neutral-700 dark:text-neutral-300'}`}
+                role="option"
+                aria-selected={values.length === 0}
+              >
+                <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${values.length === 0 ? 'border-accent bg-accent text-white' : 'border-neutral-300 dark:border-neutral-600'}`}>
+                  {values.length === 0 && <CheckIcon className="h-3 w-3" />}
+                </span>
+                <span className="min-w-0 flex-1">{allLabel}</span>
+              </button>
+              {filtered.map((option) => {
+                const isSelected = values.includes(option.value);
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => toggle(option.value)}
+                    className={`flex w-full items-center gap-3 px-3 py-2 text-left text-sm transition-colors duration-200 hover:bg-neutral-50 dark:hover:bg-neutral-700 ${isSelected ? 'bg-accent/10 text-accent' : 'text-neutral-700 dark:text-neutral-300'}`}
+                    role="option"
+                    aria-selected={isSelected}
+                  >
+                    <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${isSelected ? 'border-accent bg-accent text-white' : 'border-neutral-300 dark:border-neutral-600'}`}>
+                      {isSelected && <CheckIcon className="h-3 w-3" />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block break-words">{option.label}</span>
+                      {option.description && <span className="mt-0.5 block text-[11px] text-neutral-400">{option.description}</span>}
+                    </span>
+                    {option.meta && <span className="tabular shrink-0 text-xs opacity-70">{option.meta}</span>}
+                  </button>
+                );
+              })}
+              {filtered.length === 0 && <p className="px-3 py-5 text-center text-xs text-neutral-400">{emptyLabel}</p>}
+            </div>
+            <div className="flex items-center justify-between border-t border-neutral-200 px-3 py-2 dark:border-[rgba(148,163,184,0.18)]">
+              <span className="tabular text-[11px] text-neutral-400">{values.length ? selectedLabel(values.length) : allLabel}</span>
+              <button type="button" onClick={() => setOpen(false)} className="text-xs font-semibold text-accent transition-opacity hover:opacity-70">{doneLabel}</button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {open && <button type="button" className="fixed inset-0 z-40 cursor-default" aria-label="Close menu" onClick={() => setOpen(false)} />}
+    </div>
+  );
+}

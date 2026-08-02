@@ -3,7 +3,7 @@
 ## 自动任务
 
 - 02:30：Backup 容器执行 PostgreSQL 自定义格式备份。
-- 06:30：Worker 抓取最近 14 天，重叠窗口用于吸收延迟登记和元数据修订。
+- 06:30：Worker 抓取最近 14 天，随后把最近 180 天内缺摘要或缺必需译文的记录重新加入补全队列。
 - 持续运行：Enricher 按批处理 `pending/processing` 记录，外部 API 失败不会回滚 Crossref 主数据。
 
 Worker 与 Enricher 各自使用 PostgreSQL advisory lock，避免同类任务并发。容器设置为 `restart: unless-stopped`，服务器重启后会继续队列。
@@ -18,7 +18,7 @@ df -h
 docker system df
 ```
 
-重点关注：最近任务是否 `success`、46 种期刊是否全部成功、是否截断、429 数量、Enricher 是否持续提交、备份目录是否有当天文件、磁盘剩余空间是否充足。
+重点关注：最近任务是否 `success`、46 种期刊是否全部成功、`requeued_for_enrichment` 是否异常升高、是否截断、429 数量、Enricher 是否持续提交、备份目录是否有当天文件、磁盘剩余空间是否充足。
 
 日志不得包含完整请求 URL 中的认证参数。应用将 `httpx/httpcore` 请求日志提高到 WARNING，并对 `api_key`、`token`、`Bearer` 以及当前配置的密钥值再次过滤。
 
@@ -36,7 +36,7 @@ docker compose run --rm enricher python -m app.enricher --once
 docker compose run --rm enricher python -m app.enricher --drain
 ```
 
-相同窗口可以安全重跑：DOI 或无 DOI 指纹命中时更新/判重，不产生第二条文献。
+相同窗口可以安全重跑：DOI 或无 DOI 指纹命中时更新/判重，不产生第二条文献。手工执行采集也会触发 180 天缺失项扫描；已经处于 `pending/processing` 的记录不会重复排队或重复计数。
 
 ## 备份策略
 

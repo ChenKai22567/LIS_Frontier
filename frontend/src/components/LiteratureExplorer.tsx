@@ -12,7 +12,7 @@ import { fetchLatestRun, fetchPapers, fetchStats } from '@/lib/api';
 import { dateRange } from '@/lib/dateRanges';
 import type { IngestionRun, PaperListResponse, PaperQuery, Stats } from '@/types/api';
 
-const emptyFacets: PaperListResponse['facets'] = { journals: [], pools: [], tiers: [], types: [], sources: [], network_methods: [] };
+const emptyFacets: PaperListResponse['facets'] = { journals: [], pools: [], years: [], tiers: [], types: [], sources: [], network_methods: [] };
 const initialQuery: PaperQuery = {
   q: '', date_from: '', date_to: '', journal: '', pool: '', tier: '', paper_type: '', source: '',
   network_method: '', has_abstract: '', has_translation: '', sort: 'tier', page: 1, page_size: 25,

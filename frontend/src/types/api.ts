@@ -38,7 +38,7 @@ export interface PaperDetail extends Paper {
   source_records: Array<{ source: string; external_id: string; fetched_at: string }>;
 }
 
-export interface FacetOption { value: string; count: number }
+export interface FacetOption { value: string; count: number; group?: string }
 
 export interface PaperListResponse {
   items: Paper[];
@@ -48,6 +48,7 @@ export interface PaperListResponse {
   facets: {
     journals: FacetOption[];
     pools: FacetOption[];
+    years: FacetOption[];
     tiers: FacetOption[];
     types: FacetOption[];
     sources: FacetOption[];
@@ -80,6 +81,7 @@ export interface IngestionRun {
   inserted: number;
   updated: number;
   duplicates: number;
+  requeued_for_enrichment: number;
   rate_limited: number;
   truncated: boolean;
   errors: Array<Record<string, unknown>>;

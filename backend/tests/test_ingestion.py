@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
@@ -114,6 +114,67 @@ def test_same_window_is_idempotent(tmp_path, monkeypatch) -> None:
         assert runs[0].inserted == 1
         assert runs[1].inserted == 0
         assert runs[1].duplicates == 1
+        assert runs[1].requeued_for_enrichment == 0
         paper = session.scalar(select(Paper))
         assert paper.method_tags == ["social-network-analysis"]
         assert paper.enrichment_status == "complete"
+
+
+def test_requeue_recent_incomplete_enrichment(tmp_path) -> None:
+    engine = create_engine(f"sqlite:///{tmp_path / 'requeue.db'}")
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    Base.metadata.create_all(engine)
+    as_of = date(2026, 8, 2)
+
+    def make_paper(
+        fingerprint: str,
+        *,
+        published: date,
+        tier: str = "core",
+        abstract: str = "English abstract",
+        title_zh: str = "中文标题",
+        abstract_zh: str = "中文摘要",
+        status: str = "complete",
+    ) -> Paper:
+        return Paper(
+            fingerprint=fingerprint,
+            title=f"Paper {fingerprint}",
+            journal_name="Scientometrics",
+            publication_date=published,
+            year=published.year,
+            tier=tier,
+            abstract=abstract,
+            title_zh=title_zh,
+            abstract_zh=abstract_zh,
+            enrichment_status=status,
+        )
+
+    with factory() as session:
+        session.add_all(
+            [
+                make_paper("missing-abstract", published=as_of - timedelta(days=180), abstract=""),
+                make_paper("missing-title-zh", published=as_of, title_zh=""),
+                make_paper("missing-abstract-zh", published=as_of, abstract_zh=""),
+                make_paper("other-no-translation", published=as_of, tier="other", title_zh="", abstract_zh=""),
+                make_paper("too-old", published=as_of - timedelta(days=181), abstract=""),
+                make_paper("already-pending", published=as_of, abstract="", status="pending"),
+                make_paper("complete", published=as_of),
+            ]
+        )
+        session.commit()
+
+        count = ingestion.requeue_incomplete_recent_papers(session, as_of, 180)
+        session.commit()
+
+        assert count == 3
+        statuses = {
+            paper.fingerprint: paper.enrichment_status
+            for paper in session.scalars(select(Paper)).all()
+        }
+        assert statuses["missing-abstract"] == "pending"
+        assert statuses["missing-title-zh"] == "pending"
+        assert statuses["missing-abstract-zh"] == "pending"
+        assert statuses["other-no-translation"] == "complete"
+        assert statuses["too-old"] == "complete"
+        assert statuses["already-pending"] == "pending"
+        assert statuses["complete"] == "complete"

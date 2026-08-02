@@ -3,9 +3,9 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import or_, select, text
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
@@ -164,6 +164,40 @@ def _index_existing_papers(session: Session, records: list[dict]) -> tuple[dict[
     return by_doi, by_fingerprint
 
 
+def requeue_incomplete_recent_papers(session: Session, as_of: date, lookback_days: int) -> int:
+    """Requeue recent completed papers whose retriable enrichment is incomplete.
+
+    Abstract discovery applies to every tier. Translation applies only to the
+    core/proxy/eco tiers that the translation service intentionally supports.
+    Pending and processing rows are already in the queue and are not counted
+    again.
+    """
+    cutoff = as_of - timedelta(days=lookback_days)
+    missing_abstract = func.length(func.trim(func.coalesce(Paper.abstract, ""))) == 0
+    missing_title_translation = func.length(func.trim(func.coalesce(Paper.title_zh, ""))) == 0
+    has_abstract = func.length(func.trim(func.coalesce(Paper.abstract, ""))) > 0
+    missing_abstract_translation = func.length(func.trim(func.coalesce(Paper.abstract_zh, ""))) == 0
+    incomplete_translation = and_(
+        Paper.tier.in_(["core", "proxy", "eco"]),
+        or_(
+            missing_title_translation,
+            and_(has_abstract, missing_abstract_translation),
+        ),
+    )
+    papers = session.scalars(
+        select(Paper).where(
+            Paper.enrichment_status == "complete",
+            Paper.publication_date >= cutoff,
+            Paper.publication_date <= as_of,
+            or_(missing_abstract, incomplete_translation),
+        )
+    ).all()
+    for paper in papers:
+        paper.enrichment_status = "pending"
+        paper.enriched_at = None
+    return len(papers)
+
+
 def run_ingestion(from_date: date, to_date: date, settings: Settings | None = None) -> str:
     settings = settings or get_settings()
     today = date.today()
@@ -258,6 +292,17 @@ def run_ingestion(from_date: date, to_date: date, settings: Settings | None = No
                 if index % 500 == 0:
                     session.commit()
                     logger.info("Crossref baseline committed records=%s/%s", index, len(records))
+
+            run.requeued_for_enrichment = requeue_incomplete_recent_papers(
+                session,
+                to_date,
+                settings.enrichment_requeue_days,
+            )
+            logger.info(
+                "Recent incomplete enrichment requeued records=%s lookback_days=%s",
+                run.requeued_for_enrichment,
+                settings.enrichment_requeue_days,
+            )
 
             run.errors = errors
             run.status = "partial" if errors else "success"

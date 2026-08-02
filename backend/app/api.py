@@ -50,9 +50,26 @@ def _facets(session: Session) -> PaperFacets:
         )
         for value in NETWORK_METHODS
     ]
+    journal_rows = session.execute(
+        select(Paper.journal_name, Paper.pool, func.count(Paper.id))
+        .where(Paper.journal_name != "")
+        .group_by(Paper.journal_name, Paper.pool)
+        .order_by(func.count(Paper.id).desc())
+    ).all()
+    year_rows = session.execute(
+        select(Paper.year, func.count(Paper.id))
+        .where(Paper.year.is_not(None))
+        .group_by(Paper.year)
+        .order_by(Paper.year.desc())
+    ).all()
     return PaperFacets(
-        journals=options(Paper.journal_name),
+        journals=[
+            FacetOption(value=str(value), count=count, group=str(pool or ""))
+            for value, pool, count in journal_rows
+            if value
+        ],
         pools=options(Paper.pool),
+        years=[FacetOption(value=str(value), count=count) for value, count in year_rows],
         tiers=options(Paper.tier),
         types=options(Paper.paper_type),
         sources=options(Paper.primary_source),
@@ -90,10 +107,23 @@ def list_papers(
         clauses.append(Paper.publication_date >= date_from)
     if date_to:
         clauses.append(Paper.publication_date <= date_to)
-    if values := _split(journal):
-        clauses.append(Paper.journal_name.in_(values))
-    if values := _split(pool):
-        clauses.append(Paper.pool.in_(values))
+    journal_values = _split(journal)
+    pool_values = _split(pool)
+    if journal_values and pool_values:
+        has_overlap = session.scalar(
+            select(Paper.id)
+            .where(Paper.journal_name.in_(journal_values), Paper.pool.in_(pool_values))
+            .limit(1)
+        ) is not None
+        clauses.append(
+            and_(Paper.journal_name.in_(journal_values), Paper.pool.in_(pool_values))
+            if has_overlap
+            else or_(Paper.journal_name.in_(journal_values), Paper.pool.in_(pool_values))
+        )
+    elif journal_values:
+        clauses.append(Paper.journal_name.in_(journal_values))
+    elif pool_values:
+        clauses.append(Paper.pool.in_(pool_values))
     if values := _split(tier):
         clauses.append(Paper.tier.in_(values))
     if values := _split(paper_type):
