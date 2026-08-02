@@ -1,0 +1,19 @@
+[Unit]
+Description=LIS Frontier daily ingestion worker
+After=network-online.target lis-frontier-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www
+Group=www
+WorkingDirectory=/www/wwwroot/lis.624work.club/app/backend
+EnvironmentFile=/www/wwwroot/lis.624work.club/app/.env
+ExecStart=/www/wwwroot/lis.624work.club/venv/bin/python -m app.worker
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

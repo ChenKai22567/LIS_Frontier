@@ -1,0 +1,19 @@
+[Unit]
+Description=LIS Frontier API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www
+Group=www
+WorkingDirectory=/www/wwwroot/lis.624work.club/app/backend
+EnvironmentFile=/www/wwwroot/lis.624work.club/app/.env
+ExecStart=/www/wwwroot/lis.624work.club/venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

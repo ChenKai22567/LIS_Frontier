@@ -1,5 +1,7 @@
 # 部署指南
 
+使用宝塔面板并希望直接复用本地 SQLite 真实数据时，请改用[宝塔面板 + SQLite 上线指南](DEPLOYMENT_BT_SQLITE.md)。本页保留 Docker Compose + PostgreSQL 方案。
+
 目标结构是单台 Linux 云服务器上的 Docker Compose。只有 Caddy 暴露 80/443；PostgreSQL、API、采集 Worker、补全 Enricher 和 Backup 仅位于内部网络。
 
 ## 1. 上线前检查

@@ -1,0 +1,19 @@
+[Unit]
+Description=LIS Frontier metadata and translation enricher
+After=network-online.target lis-frontier-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www
+Group=www
+WorkingDirectory=/www/wwwroot/lis.624work.club/app/backend
+EnvironmentFile=/www/wwwroot/lis.624work.club/app/.env
+ExecStart=/www/wwwroot/lis.624work.club/venv/bin/python -m app.enricher
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

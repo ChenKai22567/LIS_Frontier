@@ -11,6 +11,7 @@ htmlcov/
 .venv/
 *.egg-info/
 *.db
+*.db-*
 *.sqlite3
 node_modules/
 .next/
@@ -20,6 +21,8 @@ frontend/.playwright-cli/
 output/playwright/
 backups/*
 !backups/.gitkeep
+transfer/*
+!transfer/.gitkeep
 infra/users.caddy
 .DS_Store
 Thumbs.db

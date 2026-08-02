@@ -23,6 +23,7 @@
 - [前端设计与交互](docs/FRONTEND.md)
 - [API 参考](docs/API.md)
 - [阿里云/Docker 部署](docs/DEPLOYMENT.md)
+- [宝塔面板/SQLite 部署与本地数据迁移](docs/DEPLOYMENT_BT_SQLITE.md)
 - [运维、备份与故障恢复](docs/OPERATIONS.md)
 - [贡献指南](CONTRIBUTING.md) 与 [安全策略](SECURITY.md)
 
