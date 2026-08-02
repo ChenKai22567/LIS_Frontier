@@ -81,7 +81,11 @@ def run_enrichment_batch(settings: Settings | None = None) -> int:
                 select(Paper)
                 .options(selectinload(Paper.journal), selectinload(Paper.source_records))
                 .where(Paper.enrichment_status.in_(["pending", "processing"]))
-                .order_by(Paper.publication_date.desc().nullslast(), Paper.id)
+                .order_by(
+                    Paper.publication_date.is_(None),
+                    Paper.publication_date.desc(),
+                    Paper.id,
+                )
                 .limit(settings.enrichment_batch_size)
             ).all()
             if not papers:

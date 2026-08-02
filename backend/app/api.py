@@ -145,7 +145,11 @@ def list_papers(
     total = session.scalar(select(func.count(Paper.id)).where(where)) or 0
     statement = select(Paper).where(where)
     if sort == "published_asc":
-        statement = statement.order_by(Paper.publication_date.asc().nullslast(), Paper.discovered_at.asc())
+        statement = statement.order_by(
+            Paper.publication_date.is_(None),
+            Paper.publication_date.asc(),
+            Paper.discovered_at.asc(),
+        )
     elif sort == "tier":
         statement = statement.order_by(
             case(
@@ -154,7 +158,8 @@ def list_papers(
                 (Paper.tier == "eco", 2),
                 else_=3,
             ),
-            Paper.publication_date.desc().nullslast(),
+            Paper.publication_date.is_(None),
+            Paper.publication_date.desc(),
         )
     elif sort == "discovered_desc":
         statement = statement.order_by(Paper.discovered_at.desc(), Paper.publication_date.desc())
@@ -165,7 +170,11 @@ def list_papers(
             Paper.publication_date.desc(),
         )
     else:
-        statement = statement.order_by(Paper.publication_date.desc().nullslast(), Paper.discovered_at.desc())
+        statement = statement.order_by(
+            Paper.publication_date.is_(None),
+            Paper.publication_date.desc(),
+            Paper.discovered_at.desc(),
+        )
     statement = statement.offset((page - 1) * page_size).limit(page_size)
     papers = session.scalars(statement).all()
     last_updated = session.scalar(select(func.max(Paper.updated_at)))
