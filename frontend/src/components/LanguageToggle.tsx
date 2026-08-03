@@ -7,11 +7,13 @@ import { useApp } from '@/components/AppProviders';
 
 const labels = { zh: '中文', en: 'English' } as const;
 
+/** 与个人博客保持一致的双语下拉控件；用受控 locale 更新整站 Context，而非直接刷新页面。 */
 export function LanguageToggle() {
   const { locale, setLocale } = useApp();
   const [mounted, setMounted] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
 
+  // 首屏先渲染固定尺寸占位，避免客户端恢复 localStorage 语言时顶栏发生布局位移。
   useEffect(() => setMounted(true), []);
 
   if (!mounted) {
@@ -42,6 +44,7 @@ export function LanguageToggle() {
       </motion.button>
 
       <AnimatePresence>
+        {/* 轻量缩放/位移动画复用全站下拉视觉语言，但不延迟选项的点击响应。 */}
         {isOpen && (
           <motion.div
             initial={{ opacity: 0, scale: 0.95, y: -10 }}
@@ -69,6 +72,7 @@ export function LanguageToggle() {
         )}
       </AnimatePresence>
 
+      {/* 透明全屏点击层提供“点外部关闭”，并置于菜单下方以保留菜单自身的交互。 */}
       {isOpen && <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />}
     </div>
   );

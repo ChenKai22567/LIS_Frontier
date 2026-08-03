@@ -1,5 +1,6 @@
 export type Locale = 'zh' | 'en';
 
+// 文案对象保持中英文键完全一致，让 useApp 可以在编译期发现漏译字段。
 export const messages = {
   zh: {
     brand: 'LIS 文献前沿',
@@ -58,6 +59,8 @@ export const messages = {
     published: '发表',
     discovered: '采集',
     abstract: '摘要',
+    expandAbstract: '展开摘要',
+    collapseAbstract: '收起摘要',
     bibtex: 'BibTeX',
     copy: '复制',
     copied: '已复制',
@@ -154,6 +157,8 @@ export const messages = {
     published: 'Published',
     discovered: 'Discovered',
     abstract: 'Abstract',
+    expandAbstract: 'Expand abstract',
+    collapseAbstract: 'Collapse abstract',
     bibtex: 'BibTeX',
     copy: 'Copy',
     copied: 'Copied',

@@ -1,5 +1,9 @@
 import type { Locale } from '@/lib/i18n';
 
+/** 站点自动任务使用的业务时区；显示不随访问者设备时区漂移。 */
+const SITE_TIME_ZONE = 'Asia/Shanghai';
+
+// 后端只传稳定代码，所有面向读者的标签在这里集中双语化。
 const poolLabels: Record<string, [string, string]> = {
   'patent-tech-mining': ['专利技术挖掘', 'Patent & technology mining'],
   'bibliometrics-evaluation': ['文献计量与评价', 'Bibliometrics & evaluation'],
@@ -24,18 +28,22 @@ const networkMethodLabels: Record<string, [string, string]> = {
 };
 
 export function poolLabel(value: string, locale: Locale): string {
+  /** 将期刊池代码转换为当前界面的可读名称。 */
   return poolLabels[value]?.[locale === 'zh' ? 0 : 1] || value;
 }
 
 export function tierLabel(value: string, locale: Locale): string {
+  /** 将相关性等级转换为中文或英文短标签。 */
   return tierLabels[value]?.[locale === 'zh' ? 0 : 1] || value;
 }
 
 export function networkMethodLabel(value: string, locale: Locale): string {
+  /** 将受控网络方法代码转换为不可交互的展示标签。 */
   return networkMethodLabels[value]?.[locale === 'zh' ? 0 : 1] || value;
 }
 
 export function formatDate(value: string | null, locale: Locale): string {
+  /** 发表日期是纯日历日期，固定按 UTC 格式化可避免跨时区后退一天。 */
   if (!value) return '—';
   return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
     year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC',
@@ -43,8 +51,10 @@ export function formatDate(value: string | null, locale: Locale): string {
 }
 
 export function formatDateTime(value: string | null, locale: Locale): string {
+  /** 将 API 的 UTC 时间稳定显示为每日任务所使用的北京时间。 */
   if (!value) return '—';
   return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
     year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+    timeZone: SITE_TIME_ZONE,
   }).format(new Date(value));
 }

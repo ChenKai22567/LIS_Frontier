@@ -1,5 +1,6 @@
 @import "tailwindcss";
 
+/* 主题令牌与个人博客保持同源：海军蓝承担信息层级，金色只用于强调与交互。 */
 @variant dark (&:where(.dark, .dark *));
 
 :root,
@@ -87,6 +88,7 @@ button, a, input, select { outline-offset: 3px; }
 }
 .skip-link:focus { top: 1rem; }
 
+/* 导航与通用图标按钮均保留键盘焦点、悬停和按下反馈。 */
 .nav-link { border-radius: .5rem; padding: .55rem .75rem; font-size: .875rem; font-weight: 500; color: var(--neutral-600); transition: color .2s, background .2s; }
 .nav-link:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--primary); }
 .mobile-nav-link { border-radius: .5rem; padding: .7rem .8rem; font-size: .95rem; font-weight: 500; color: var(--neutral-600); }
@@ -95,10 +97,12 @@ button, a, input, select { outline-offset: 3px; }
 .icon-button:hover { background: var(--neutral-100); color: var(--primary); transform: translateY(-1px); }
 .icon-button:active { transform: translateY(1px) scale(.98); }
 
-.paper-card { border: 1px solid var(--neutral-200); border-radius: .8rem; background: color-mix(in srgb, var(--background) 96%, white); box-shadow: 0 1px 3px rgba(15, 23, 42, .04); transition: border-color .22s, box-shadow .22s, transform .22s; }
+/* 文献卡片声明自身表面色，摘要按钮才能用渐变精准遮住浏览器原生省略号。 */
+.paper-card { --paper-card-surface: color-mix(in srgb, var(--background) 96%, white); border: 1px solid var(--neutral-200); border-radius: .8rem; background: var(--paper-card-surface); box-shadow: 0 1px 3px rgba(15, 23, 42, .04); transition: border-color .22s, box-shadow .22s, transform .22s; }
 .paper-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--neutral-200)); box-shadow: 0 12px 32px rgba(30, 41, 59, .08); transform: translateY(-2px); }
-.dark .paper-card { background: #111c30; box-shadow: 0 14px 35px rgba(3, 7, 18, .22); }
+.dark .paper-card { --paper-card-surface: #111c30; background: var(--paper-card-surface); box-shadow: 0 14px 35px rgba(3, 7, 18, .22); }
 
+/* 表单、操作按钮与只读标签共享紧凑但可辨识的交互节奏。 */
 .control { width: 100%; border: 1px solid var(--neutral-200); border-radius: .65rem; background: var(--background); color: var(--foreground); padding: .65rem .8rem; font-size: .875rem; transition: border-color .2s, box-shadow .2s; }
 .control:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); outline: none; }
 .action-button { display: inline-flex; align-items: center; gap: .35rem; border-radius: .4rem; background: var(--neutral-100); padding: .38rem .65rem; font-size: .75rem; font-weight: 500; color: var(--neutral-700); transition: background .2s, color .2s, transform .2s; }
@@ -109,6 +113,19 @@ button, a, input, select { outline-offset: 3px; }
 .tag { border-radius: .35rem; background: var(--neutral-100); padding: .28rem .55rem; font-size: .7rem; color: var(--neutral-500); }
 .tabular { font-variant-numeric: tabular-nums; }
 
+/*
+ * 折叠按钮的 20px 视觉高度低于摘要 24px 行高。左侧渐变只覆盖原生“...”，
+ * 不额外预留整行宽度；展开后同一按钮回到正文末尾，摘要内容仍只出现一次。
+ */
+.abstract-toggle { display: inline-flex; height: 1.25rem; min-width: 1.55rem; align-items: center; justify-content: center; gap: .05rem; border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--neutral-200)); border-radius: .35rem; background: var(--paper-card-surface); padding: 0 .28rem; color: var(--accent-dark); font-size: .6875rem; font-weight: 600; line-height: 1; vertical-align: .08em; transition: border-color .2s, background .2s, color .2s, transform .2s; }
+.abstract-toggle svg { height: .72rem; width: .72rem; stroke-width: 2; }
+.abstract-toggle:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--paper-card-surface)); color: var(--accent-dark); transform: translateY(-1px); }
+.abstract-toggle:active { transform: translateY(1px) scale(.98); }
+.abstract-toggle-collapsed { position: absolute; bottom: .125rem; right: 0; z-index: 1; }
+.abstract-toggle-collapsed::before { position: absolute; bottom: -1px; right: calc(100% - 1px); top: -1px; width: 1.35rem; background: linear-gradient(to right, transparent, var(--paper-card-surface) 82%); content: ""; pointer-events: none; }
+.abstract-toggle-expanded { margin-left: .3rem; }
+
+/* 骨架屏只表达加载状态；降低动画偏好时统一关闭非必要运动。 */
 @keyframes skeleton { 50% { opacity: .45; } }
 .skeleton { animation: skeleton 1.5s ease-in-out infinite; background: var(--neutral-200); border-radius: .5rem; }
 

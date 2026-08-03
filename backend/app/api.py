@@ -1,3 +1,9 @@
+"""LIS 文献库的同源只读 API。
+
+所有查询都只返回服务端净化后的规范化字段。筛选、排序、分页和采集状态在数据库端
+完成，前端不需要下载全量数据，也不会接触采集密钥或原始请求 URL。
+"""
+
 from __future__ import annotations
 
 from datetime import date
@@ -22,22 +28,63 @@ from app.services.normalization import make_bibtex, normalize_text
 
 router = APIRouter(prefix="/api/v1")
 NETWORK_METHODS = ("social-network-analysis", "complex-network-analysis")
+AUTOMATIC_RUN_KINDS = ("scheduled", "bootstrap")
+SUCCESSFUL_RUN_STATUSES = ("success", "partial")
 
 
 def _split(value: str | None) -> list[str]:
+    """把逗号分隔查询参数转换为去空白的多选值。"""
     return [part.strip() for part in (value or "").split(",") if part.strip()]
 
 
 def _summary(paper: Paper) -> PaperSummary:
+    """从 ORM 文献生成列表模型，并按当前规范即时构造 BibTeX。"""
     return PaperSummary.model_validate(paper).model_copy(update={"bibtex": make_bibtex(paper)})
 
 
 def _method_tag_clause(value: str):
+    """兼容 SQLite/PostgreSQL 的 JSON 数组成员查询。
+
+    标签只来自受控枚举，LIKE 模式不会接受任意用户片段；双引号边界可避免命中子串。
+    """
     return cast(Paper.method_tags, String).like(f'%"{value}"%')
 
 
+def _latest_automatic_run(
+    session: Session,
+    *,
+    successful_only: bool,
+) -> IngestionRun | None:
+    """返回最新自动批次；升级后尚无新记录时回退到 legacy。
+
+    首页统计只采用 success/partial，而运行报告允许显示最近一次失败尝试。人工 --once
+    和 backfill 被明确排除，避免维护动作改写面向读者的自动更新时间。
+    """
+    status_clause = (
+        IngestionRun.status.in_(SUCCESSFUL_RUN_STATUSES)
+        if successful_only
+        else True
+    )
+    run = session.scalar(
+        select(IngestionRun)
+        .where(IngestionRun.run_kind.in_(AUTOMATIC_RUN_KINDS), status_clause)
+        .order_by(IngestionRun.started_at.desc())
+        .limit(1)
+    )
+    if run is not None:
+        return run
+    return session.scalar(
+        select(IngestionRun)
+        .where(IngestionRun.run_kind == "legacy", status_clause)
+        .order_by(IngestionRun.started_at.desc())
+        .limit(1)
+    )
+
+
 def _facets(session: Session) -> PaperFacets:
+    """聚合首页筛选面；计数基于全库，便于用户预判筛选规模。"""
     def options(column: object) -> list[FacetOption]:
+        """为普通字符串列生成按数量降序排列的选项。"""
         rows = session.execute(
             select(column, func.count(Paper.id)).where(column != "").group_by(column).order_by(func.count(Paper.id).desc())
         ).all()
@@ -98,6 +145,11 @@ def list_papers(
     page_size: int = Query(default=25, ge=1, le=100),
     session: Session = Depends(get_db),
 ) -> PaperList:
+    """按搜索词和多维筛选返回一页文献。
+
+    期刊与期刊池遵循产品约定：存在重合时取交集，不重合时取并集；其余多选维度
+    同维度取并集、跨维度取交集。所有排序都把空发表日期稳定放在最后。
+    """
     clauses = []
     normalized_query = normalize_text(q)
     if normalized_query:
@@ -110,6 +162,7 @@ def list_papers(
     journal_values = _split(journal)
     pool_values = _split(pool)
     if journal_values and pool_values:
+        # 先探测所选集合是否真实重合，才能按用户定义在交集与并集之间切换。
         has_overlap = session.scalar(
             select(Paper.id)
             .where(Paper.journal_name.in_(journal_values), Paper.pool.in_(pool_values))
@@ -131,6 +184,7 @@ def list_papers(
     if values := _split(source):
         clauses.append(Paper.primary_source.in_(values))
     if values := _split(network_method):
+        # 网络标签查询使用 JSON LIKE，必须先校验枚举，防止通配符扩大匹配范围。
         invalid = set(values) - set(NETWORK_METHODS)
         if invalid:
             raise HTTPException(status_code=422, detail="Unsupported network method")
@@ -177,19 +231,20 @@ def list_papers(
         )
     statement = statement.offset((page - 1) * page_size).limit(page_size)
     papers = session.scalars(statement).all()
-    last_updated = session.scalar(select(func.max(Paper.updated_at)))
+    latest_successful_run = _latest_automatic_run(session, successful_only=True)
     return PaperList(
         items=[_summary(paper) for paper in papers],
         total=total,
         page=page,
         page_size=page_size,
         facets=_facets(session),
-        last_updated_at=last_updated,
+        last_updated_at=latest_successful_run.started_at if latest_successful_run else None,
     )
 
 
 @router.get("/papers/{paper_id}", response_model=PaperDetail)
 def get_paper(paper_id: str, session: Session = Depends(get_db)) -> PaperDetail:
+    """按稳定 UUID 返回详情；来源记录通过 selectinload 避免延迟查询泄漏。"""
     paper = session.scalar(
         select(Paper).options(selectinload(Paper.source_records)).where(Paper.id == paper_id)
     )
@@ -200,7 +255,9 @@ def get_paper(paper_id: str, session: Session = Depends(get_db)) -> PaperDetail:
 
 @router.get("/stats", response_model=StatsResponse)
 def get_stats(session: Session = Depends(get_db)) -> StatsResponse:
+    """返回全库数量与最后一次成功自动采集的启动时间。"""
     tier_counts = dict(session.execute(select(Paper.tier, func.count(Paper.id)).group_by(Paper.tier)).all())
+    latest_successful_run = _latest_automatic_run(session, successful_only=True)
     return StatsResponse(
         papers=session.scalar(select(func.count(Paper.id))) or 0,
         journals=session.scalar(select(func.count(Journal.id)).where(Journal.active.is_(True))) or 0,
@@ -208,17 +265,19 @@ def get_stats(session: Session = Depends(get_db)) -> StatsResponse:
         proxy=tier_counts.get("proxy", 0),
         eco=tier_counts.get("eco", 0),
         other=tier_counts.get("other", 0),
-        last_updated_at=session.scalar(select(func.max(Paper.updated_at))),
+        last_updated_at=latest_successful_run.started_at if latest_successful_run else None,
     )
 
 
 @router.get("/runs/latest", response_model=RunResponse | None)
 def latest_run(session: Session = Depends(get_db)) -> IngestionRun | None:
-    return session.scalar(select(IngestionRun).order_by(IngestionRun.started_at.desc()).limit(1))
+    """返回最近一次自动尝试，失败批次也保留给采集状态区显示。"""
+    return _latest_automatic_run(session, successful_only=False)
 
 
 @router.get("/health", response_model=HealthResponse)
 def health(session: Session = Depends(get_db)) -> HealthResponse:
+    """以最小只读 SQL 验证 API 与数据库链路。"""
     try:
         session.execute(text("SELECT 1"))
     except Exception as exc:

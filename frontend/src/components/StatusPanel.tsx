@@ -5,6 +5,10 @@ import { useApp } from '@/components/AppProviders';
 import { formatDateTime } from '@/lib/labels';
 import type { IngestionRun, Stats } from '@/types/api';
 
+/**
+ * 将数据库累计统计与最近一次采集批次并列展示：前者回答“现在有多少”，后者回答“这次运行如何”。
+ * run 的 undefined 表示尚在请求、null 表示没有可用批次，二者不可合并，否则会把加载态误报为无记录。
+ */
 export function StatusPanel({ run, stats }: { run: IngestionRun | null | undefined; stats: Stats | null }) {
   const { locale, t } = useApp();
   const summary = [
@@ -42,6 +46,7 @@ export function StatusPanel({ run, stats }: { run: IngestionRun | null | undefin
   );
 }
 
+/** 小型状态项统一数字字体和骨架占位，避免四项异步就绪时产生不一致的高度跳动。 */
 function StatusItem({ label, value, icon }: { label: string; value?: string; icon?: React.ReactNode }) {
   return <div className="min-w-0"><p className="flex items-center gap-1.5 text-xs text-neutral-500">{icon}{label}</p><p className="tabular mt-1 break-words text-sm font-semibold text-primary sm:text-base">{value === undefined ? <span className="skeleton inline-block h-5 w-14" /> : value}</p></div>;
 }

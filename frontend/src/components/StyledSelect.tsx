@@ -4,12 +4,14 @@ import { useId, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CheckIcon, ChevronDownIcon } from '@heroicons/react/24/outline';
 
+/** 选项值保持为字符串以直接兼容 URLSearchParams，meta 用于展示 facet 数量等辅助信息。 */
 export interface StyledSelectOption {
   value: string;
   label: string;
   meta?: string;
 }
 
+/** 单选下拉的最小受控接口；调用方拥有 value，组件只管理菜单是否展开。 */
 interface Props {
   value: string;
   options: StyledSelectOption[];
@@ -18,9 +20,14 @@ interface Props {
   wrapperClassName?: string;
 }
 
+/**
+ * 替代浏览器原生 select 的统一视觉组件，用于筛选、页码与每页数量。
+ * 选中后立即关闭，符合单选控件预期，也避免透明遮罩长期拦截页面点击。
+ */
 export function StyledSelect({ value, options, onChange, ariaLabel, wrapperClassName = '' }: Props) {
   const [open, setOpen] = useState(false);
   const menuId = useId();
+  // 当 facet 尚未加载或 URL 中出现旧值时回退首项，按钮始终有可读标签。
   const selected = options.find((option) => option.value === value) || options[0];
 
   return (
@@ -39,6 +46,7 @@ export function StyledSelect({ value, options, onChange, ariaLabel, wrapperClass
       </motion.button>
 
       <AnimatePresence>
+        {/* role/aria-selected 明确自定义菜单的单选语义，视觉勾选只是冗余反馈。 */}
         {open && (
           <motion.div
             id={menuId}
@@ -74,6 +82,7 @@ export function StyledSelect({ value, options, onChange, ariaLabel, wrapperClass
         )}
       </AnimatePresence>
 
+      {/* 全屏透明按钮负责点外关闭；z-index 低于菜单，因此不会吞掉选项点击。 */}
       {open && <button type="button" className="fixed inset-0 z-40 cursor-default" aria-label="Close menu" onClick={() => setOpen(false)} />}
     </div>
   );

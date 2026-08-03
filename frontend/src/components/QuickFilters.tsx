@@ -6,14 +6,17 @@ import { dateRange } from '@/lib/dateRanges';
 import type { PaperQuery } from '@/types/api';
 
 interface Props {
+  /** 当前完整查询，快捷按钮只改动其中与日期或排序相关的字段。 */
   query: PaperQuery;
   update: (patch: Partial<PaperQuery>) => void;
   total?: number;
   grandTotal?: number;
 }
 
+/** 首页常用条件的单击入口；与高级筛选共享同一 query，因而 URL 与结果始终一致。 */
 export function QuickFilters({ query, update, total, grandTotal }: Props) {
   const { t } = useApp();
+  // 每次渲染按本地日期计算边界，避免 UTC 跨日导致“近 7 天”少算或多算一天。
   const sevenDays = dateRange(7);
   const thirtyDays = dateRange(30);
   const activeRange = !query.date_from && !query.date_to
@@ -23,6 +26,7 @@ export function QuickFilters({ query, update, total, grandTotal }: Props) {
       : query.date_from === thirtyDays.date_from && query.date_to === thirtyDays.date_to
         ? '30'
         : 'custom';
+  // pill 由 aria-pressed 与视觉状态共同表达选择，键盘和读屏用户不会只依赖颜色判断。
   const pill = (active: boolean) => `rounded-full px-2 py-1 text-[11px] transition-colors sm:px-3 sm:text-xs ${active
     ? 'bg-accent text-white'
     : 'bg-white text-neutral-600 hover:bg-neutral-100 dark:bg-neutral-800 dark:hover:bg-neutral-700'}`;
@@ -51,6 +55,7 @@ export function QuickFilters({ query, update, total, grandTotal }: Props) {
             <button type="button" onClick={() => update({ sort: 'tier' })} className={pill(query.sort === 'tier')} aria-pressed={query.sort === 'tier'}>{t.tierFirst}</button>
           </div>
         </div>
+        {/* 移动端压缩为“筛选数/总数”，完整含义仍通过 aria-label 提供给辅助技术。 */}
         <p className="shrink-0 text-[11px] text-neutral-500 sm:hidden" aria-label={`${total ?? '—'} ${t.filteredResults}, ${t.total} ${grandTotal ?? '—'} ${t.results}`}><span className="tabular font-semibold text-primary">{total ?? '—'}</span>/<span className="tabular font-semibold text-primary">{grandTotal ?? '—'}</span></p>
         <p className="ml-auto hidden shrink-0 text-sm text-neutral-500 sm:block">
           <span className="tabular font-semibold text-primary">{total ?? '—'}</span> {t.filteredResults}

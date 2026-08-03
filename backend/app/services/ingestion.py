@@ -1,9 +1,18 @@
+"""Crossref 基线采集、跨批次去重与补全队列编排。
+
+一次运行先完整抓取各期刊，再在单一数据库事务域内合并主记录和来源快照；任何外部
+补全失败都不会阻止基线元数据入库。批次类型会随运行记录持久化，供首页准确识别
+每日自动任务，而不会被人工回溯时间污染。
+"""
+
 from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
+from typing import Literal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.orm import Session
@@ -27,10 +36,15 @@ METHOD_CACHE_FIELDS = (
     "method_tag_model",
     "method_tag_input_hash",
 )
+RunKind = Literal["scheduled", "manual", "backfill", "bootstrap"]
 
 
 @contextmanager
 def ingestion_lock(session: Session) -> Iterator[bool]:
+    """在 PostgreSQL 上获取跨进程咨询锁，在单机 SQLite 上交由服务单实例约束。
+
+    锁只保护采集任务，不阻塞 API 读取；finally 中无条件释放可避免异常后留下死锁。
+    """
     if session.bind and session.bind.dialect.name == "postgresql":
         acquired = bool(session.scalar(text("SELECT pg_try_advisory_lock(:lock_id)"), {"lock_id": LOCK_ID}))
         try:
@@ -43,6 +57,11 @@ def ingestion_lock(session: Session) -> Iterator[bool]:
 
 
 def _merge_paper(paper: Paper, record: dict, journal: Journal) -> bool:
+    """将新来源记录合入文献主表，并返回是否发生了实质更新。
+
+    普通字段以本次 Crossref 基线为准；关键词与来源取稳定去重并集；引用量只增不减；
+    摘要则按来源可信度覆盖，防止低质量补全替换官方摘要。
+    """
     changed = False
     direct_fields = {
         "doi": record.get("doi"),
@@ -92,6 +111,7 @@ def _merge_paper(paper: Paper, record: dict, journal: Journal) -> bool:
 
 
 def _upsert_sources(session: Session, paper: Paper, record: dict) -> None:
+    """按“文献+来源”覆盖原始快照，保留后续审计与重新解析能力。"""
     existing = {source.source: source for source in paper.source_records}
     for source_name, raw_data in record.get("raw_sources", {}).items():
         source = existing.get(source_name)
@@ -104,6 +124,11 @@ def _upsert_sources(session: Session, paper: Paper, record: dict) -> None:
 
 
 def _apply_method_tag_cache(session: Session, records: list[dict], settings: Settings) -> int:
+    """复用输入与模型版本均一致的网络分析判定，避免重复调用大模型。
+
+    该函数供离线/扩展流程使用；分批查询是为了绕开 SQLite 变量数量限制，并降低
+    PostgreSQL 单条 IN 查询的规划成本。
+    """
     by_doi: dict[str, Paper] = {}
     by_fingerprint: dict[str, Paper] = {}
     for record in records:
@@ -150,6 +175,7 @@ def _apply_method_tag_cache(session: Session, records: list[dict], settings: Set
 
 
 def _index_existing_papers(session: Session, records: list[dict]) -> tuple[dict[str, Paper], dict[str, Paper]]:
+    """同时建立 DOI 与无 DOI 指纹索引，支持同批数据的 O(1) 去重查找。"""
     by_doi: dict[str, Paper] = {}
     by_fingerprint: dict[str, Paper] = {}
     for offset in range(0, len(records), 300):
@@ -165,12 +191,10 @@ def _index_existing_papers(session: Session, records: list[dict]) -> tuple[dict[
 
 
 def requeue_incomplete_recent_papers(session: Session, as_of: date, lookback_days: int) -> int:
-    """Requeue recent completed papers whose retriable enrichment is incomplete.
+    """重新排队近期仍缺摘要或译文、且之前已完成补全的文献。
 
-    Abstract discovery applies to every tier. Translation applies only to the
-    core/proxy/eco tiers that the translation service intentionally supports.
-    Pending and processing rows are already in the queue and are not counted
-    again.
+    摘要补全覆盖所有相关性层级；翻译仅覆盖服务明确支持的 core/proxy/eco。
+    pending/processing 本来就在队列中，因此不重复计数；180 天窗口由配置传入。
     """
     cutoff = as_of - timedelta(days=lookback_days)
     missing_abstract = func.length(func.trim(func.coalesce(Paper.abstract, ""))) == 0
@@ -198,9 +222,20 @@ def requeue_incomplete_recent_papers(session: Session, as_of: date, lookback_day
     return len(papers)
 
 
-def run_ingestion(from_date: date, to_date: date, settings: Settings | None = None) -> str:
+def run_ingestion(
+    from_date: date,
+    to_date: date,
+    settings: Settings | None = None,
+    *,
+    run_kind: RunKind = "manual",
+) -> str:
+    """执行一个闭区间采集批次并返回运行 ID。
+
+    ``run_kind`` 必须由调用入口显式表达触发语义：首页只把 scheduled/bootstrap 视为
+    自动更新。日期上限按站点配置时区计算，避免服务器系统时区不同造成“未来一天”。
+    """
     settings = settings or get_settings()
-    today = date.today()
+    today = datetime.now(ZoneInfo(settings.app_timezone)).date()
     if from_date > to_date:
         raise ValueError("from_date must not be after to_date")
     if to_date > today:
@@ -210,7 +245,12 @@ def run_ingestion(from_date: date, to_date: date, settings: Settings | None = No
         if not acquired:
             raise RuntimeError("Another ingestion run is already active")
         journals = session.scalars(select(Journal).where(Journal.active.is_(True)).order_by(Journal.id)).all()
-        run = IngestionRun(from_date=from_date, to_date=to_date, journals_total=len(journals))
+        run = IngestionRun(
+            from_date=from_date,
+            to_date=to_date,
+            journals_total=len(journals),
+            run_kind=run_kind,
+        )
         session.add(run)
         session.commit()
         run_id = run.id
@@ -220,6 +260,7 @@ def run_ingestion(from_date: date, to_date: date, settings: Settings | None = No
         records: list[tuple[Journal, dict]] = []
         errors: list[dict] = []
         try:
+            # 期刊级失败被记录为 partial，不让单刊故障中断其余 45 种期刊。
             for journal in journals:
                 try:
                     fetched = crossref.fetch_journal(
@@ -251,6 +292,7 @@ def run_ingestion(from_date: date, to_date: date, settings: Settings | None = No
             run.rate_limited = crossref.metrics.rate_limited
             run.truncated = crossref.metrics.truncated
 
+            # 先构建内存索引，再逐条合并；每 500 条提交一次以限制长事务与 WAL 体积。
             for index, (journal, record) in enumerate(records, start=1):
                 result = classify(record["title"], record.get("abstract", ""), journal.pool, profile)
                 record["tier"] = result.tier
@@ -293,6 +335,7 @@ def run_ingestion(from_date: date, to_date: date, settings: Settings | None = No
                     session.commit()
                     logger.info("Crossref baseline committed records=%s/%s", index, len(records))
 
+            # 每日基线完成后，把近期缺失字段重新交给异步 Enricher，采集本身无需等待翻译。
             run.requeued_for_enrichment = requeue_incomplete_recent_papers(
                 session,
                 to_date,
@@ -312,6 +355,7 @@ def run_ingestion(from_date: date, to_date: date, settings: Settings | None = No
             session.commit()
             return run_id
         except Exception:
+            # 回滚未提交的文献变更后，另取一份持久化 run 记录写入失败状态，便于告警追踪。
             session.rollback()
             failed_run = session.get(IngestionRun, run_id)
             if failed_run:

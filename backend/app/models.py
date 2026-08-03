@@ -1,3 +1,9 @@
+"""数据库领域模型。
+
+本模块只描述可持久化的数据结构；采集、去重、补全等业务规则分别放在 services 中，
+避免模型层在读取数据时产生隐式网络请求或其他副作用。
+"""
+
 from __future__ import annotations
 
 import uuid
@@ -29,6 +35,8 @@ def uuid_string() -> str:
 
 
 class Journal(Base):
+    """受监控期刊及其分类池配置。"""
+
     __tablename__ = "journals"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -45,6 +53,12 @@ class Journal(Base):
 
 
 class Paper(Base):
+    """跨来源合并后的规范化文献主记录。
+
+    DOI 与 fingerprint 的唯一约束共同承担跨批次去重；来源原文仍保存在 PaperSource，
+    因而主表可以持续更新而不丢失追溯证据。
+    """
+
     __tablename__ = "papers"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
@@ -99,6 +113,8 @@ class Paper(Base):
 
 
 class PaperSource(Base):
+    """单篇文献在某一元数据来源中的原始快照。"""
+
     __tablename__ = "paper_sources"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -114,6 +130,8 @@ class PaperSource(Base):
 
 
 class Translation(Base):
+    """按原文哈希和模型版本保存的翻译缓存。"""
+
     __tablename__ = "translations"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -134,12 +152,19 @@ class Translation(Base):
 
 
 class IngestionRun(Base):
+    """一次采集批次的可观测性记录。
+
+    run_kind 用于区分定时采集与人工回溯：首页更新时间只应由自动批次推进，
+    否则管理员临时执行回填会让用户误以为每日任务刚刚运行。
+    """
+
     __tablename__ = "ingestion_runs"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(24), default="running", index=True)
+    run_kind: Mapped[str] = mapped_column(String(24), default="manual", index=True)
     from_date: Mapped[date] = mapped_column(Date)
     to_date: Mapped[date] = mapped_column(Date)
     journals_total: Mapped[int] = mapped_column(Integer, default=0)

@@ -4,6 +4,7 @@ import { useId, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CheckIcon, ChevronDownIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 
+/** 多选项可附带数量与分组说明，主标签仍保持简洁，详细信息只在展开菜单中出现。 */
 export interface StyledMultiSelectOption {
   value: string;
   label: string;
@@ -11,6 +12,7 @@ export interface StyledMultiSelectOption {
   description?: string;
 }
 
+/** 组件只维护 UI 状态，最终选中值由调用方持有，便于同步进统一查询参数。 */
 interface Props {
   values: string[];
   options: StyledMultiSelectOption[];
@@ -25,6 +27,10 @@ interface Props {
   wrapperClassName?: string;
 }
 
+/**
+ * 支持 facet 搜索、计数和“全部”语义的受控多选下拉。
+ * 不在关闭时清空搜索词，用户暂时收起再展开仍能继续筛选长列表。
+ */
 export function StyledMultiSelect({
   values,
   options,
@@ -41,12 +47,15 @@ export function StyledMultiSelect({
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const menuId = useId();
+  // 只从当前 options 解析已选标签；已选值暂不在候选集中时仍由数字摘要保留其存在感。
   const selected = options.filter((option) => values.includes(option.value));
   const filtered = useMemo(() => {
+    // 标签和期刊池说明同时参与搜索，便于按期刊名或所属主题池定位选项。
     const needle = search.trim().toLocaleLowerCase();
     if (!needle) return options;
     return options.filter((option) => `${option.label} ${option.description || ''}`.toLocaleLowerCase().includes(needle));
   }, [options, search]);
+  // 一至两个选项直接显示名称，更多选项改为计数，避免按钮宽度随选择无限增长。
   const summary = values.length === 0
     ? allLabel
     : selected.length === 1
@@ -55,6 +64,7 @@ export function StyledMultiSelect({
         ? selected.map((option) => option.label).join(' · ')
         : selectedLabel(values.length);
 
+  // 保持选择顺序稳定，既让 URL 可预测，也避免每次切换造成菜单条目视觉重排。
   const toggle = (value: string) => {
     onChange(values.includes(value) ? values.filter((item) => item !== value) : [...values, value]);
   };
@@ -76,6 +86,7 @@ export function StyledMultiSelect({
       </motion.button>
 
       <AnimatePresence>
+        {/* 菜单声明 aria-multiselectable，使多个 aria-selected=true 不会被读屏器误判为异常。 */}
         {open && (
           <motion.div
             id={menuId}
@@ -101,6 +112,7 @@ export function StyledMultiSelect({
               </div>
             )}
             <div className="max-h-64 overflow-y-auto py-1">
+              {/* 空数组是 API 约定的“全部”，而不是一个需要与其他值组合的虚拟选项。 */}
               <button
                 type="button"
                 onClick={() => onChange([])}
@@ -145,6 +157,7 @@ export function StyledMultiSelect({
         )}
       </AnimatePresence>
 
+      {/* 透明点击层覆盖菜单外区域；菜单 z-50 高于此层的 z-40，内部操作不受影响。 */}
       {open && <button type="button" className="fixed inset-0 z-40 cursor-default" aria-label="Close menu" onClick={() => setOpen(false)} />}
     </div>
   );

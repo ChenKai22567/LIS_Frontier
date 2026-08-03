@@ -9,7 +9,7 @@
 5. 规范 DOI 并生成后备指纹，合并已有文献。
 6. 每 500 条提交。
 7. 扫描截至本次 `to_date` 的最近 `ENRICHMENT_REQUEUE_DAYS`（默认 180）天，把可重试的缺失项重新设为 `pending`。
-8. 写入 `ingestion_runs`，其中 `requeued_for_enrichment` 记录本次重排队数量。
+8. 写入 `ingestion_runs`，其中 `run_kind` 区分定时、手工、回溯与首次自动回填，`requeued_for_enrichment` 记录本次重排队数量。
 
 `MAX_RESULTS_PER_JOURNAL` 是单期刊安全上限，不是日常截断目标。达到上限时 `truncated=true`，运维人员应分割时间窗重跑。
 
@@ -41,6 +41,7 @@ Enricher 按发表日期从新到旧选取 `pending/processing` 文献。每个�
 ## 重跑策略
 
 - 相同窗口重跑：用于验证幂等，第二次新增应为 0。
+- 首页自动更新时间：只取最近一次成功的 `scheduled/bootstrap` 批次；人工 `--once` 与 `--backfill` 不改变该时间。
 - 每日缺失项重试：由采集任务自动执行，不需要另设定时器；窗口可通过 `ENRICHMENT_REQUEUE_DAYS` 调整。
 - 个别期刊失败：修复网络后重跑同一窗口，已成功期刊只会计入重复/更新。
 - Enricher 中断：直接重启 `enricher`，`processing` 会重新入队。

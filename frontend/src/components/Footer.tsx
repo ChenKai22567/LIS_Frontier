@@ -2,6 +2,7 @@
 
 import { useApp } from '@/components/AppProviders';
 
+/** 页脚复用全局字典，并在运行时计算年份，避免每年为纯展示信息重新发版。 */
 export function Footer() {
   const { t } = useApp();
   return (

@@ -36,7 +36,7 @@ docker compose run --rm enricher python -m app.enricher --once
 docker compose run --rm enricher python -m app.enricher --drain
 ```
 
-相同窗口可以安全重跑：DOI 或无 DOI 指纹命中时更新/判重，不产生第二条文献。手工执行采集也会触发 180 天缺失项扫描；已经处于 `pending/processing` 的记录不会重复排队或重复计数。
+相同窗口可以安全重跑：DOI 或无 DOI 指纹命中时更新/判重，不产生第二条文献。手工执行采集也会触发 180 天缺失项扫描；已经处于 `pending/processing` 的记录不会重复排队或重复计数。手工 `--once`、指定日期与 `--backfill` 分别记录为人工/回溯批次，不会覆盖首页显示的最后一次成功自动采集时间。
 
 ## 备份策略
 

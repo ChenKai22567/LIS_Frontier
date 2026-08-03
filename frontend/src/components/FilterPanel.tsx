@@ -11,6 +11,7 @@ import { networkMethodLabel, poolLabel, tierLabel } from '@/lib/labels';
 import type { PaperListResponse, PaperQuery } from '@/types/api';
 
 interface Props {
+  /** 展开状态由父组件持有，便于“清除筛选”同时收起面板。 */
   open: boolean;
   setOpen: (value: boolean) => void;
   query: PaperQuery;
@@ -19,11 +20,17 @@ interface Props {
   clear: () => void;
 }
 
+/**
+ * 高级筛选把 API facet 转为统一的美化选择器选项，并只回传 PaperQuery 补丁。
+ * 组件不直接请求数据，避免筛选面板与列表产生两套竞态和错误状态。
+ */
 export function FilterPanel({ open, setOpen, query, update, facets, clear }: Props) {
   const { locale, t } = useApp();
+  // 搜索词不计入徽标：徽标只提示折叠面板内部仍有多少项条件生效。
   const active = ['date_from', 'date_to', 'journal', 'pool', 'tier', 'paper_type', 'source', 'network_method', 'has_abstract', 'has_translation']
     .filter((key) => Boolean(query[key as keyof PaperQuery])).length;
 
+  // 单选控件显式插入“全部”，用空字符串与 API 的“无此过滤条件”协议对齐。
   const withAll = (items: StyledSelectOption[]): StyledSelectOption[] => [
     { value: '', label: t.all },
     ...items,
@@ -34,12 +41,14 @@ export function FilterPanel({ open, setOpen, query, update, facets, clear }: Pro
     { value: 'true', label: t.yes },
     { value: 'false', label: t.no },
   ]);
+  // 多选值以逗号存入 URL；统一清理空白可避免手工编辑查询串产生幽灵选项。
   const splitValues = (value: string) => value.split(',').map((item) => item.trim()).filter(Boolean);
   const selectedPools = splitValues(query.pool);
   const selectedJournals = splitValues(query.journal);
   const selectedTiers = splitValues(query.tier);
   const selectedMethods = splitValues(query.network_method);
   const selectedLabel = (count: number) => t.selectedCount.replace('{count}', String(count));
+  // facet 的 count 和 group 都保留下来：前者帮助判断结果规模，后者用于说明期刊归属的期刊池。
   const multiOptions = (
     items: Array<{ value: string; count: number; group?: string }>,
     label = (value: string) => value,
@@ -50,11 +59,13 @@ export function FilterPanel({ open, setOpen, query, update, facets, clear }: Pro
     meta: String(item.count),
     description: item.group && description ? description(item.group) : undefined,
   }));
+  // 选择期刊池后缩小候选期刊列表，但始终保留已选期刊，防止切换池时选项从 UI 中“消失”。
   const journalFacets = facets.journals.filter((item) => (
     selectedJournals.includes(item.value)
     || selectedPools.length === 0
     || Boolean(item.group && selectedPools.includes(item.group))
   ));
+  // 不依赖后端 facet 返回顺序，固定按照业务相关性从 core 到 other 展示。
   const tierOrder = new Map([['core', 0], ['proxy', 1], ['eco', 2], ['other', 3]]);
   const tierFacets = [...facets.tiers].sort((left, right) => (
     (tierOrder.get(left.value) ?? 99) - (tierOrder.get(right.value) ?? 99)
@@ -62,6 +73,7 @@ export function FilterPanel({ open, setOpen, query, update, facets, clear }: Pro
   const updateMulti = (field: 'journal' | 'pool' | 'tier' | 'network_method', values: string[]) => {
     update({ [field]: values.join(',') });
   };
+  // 选择期刊时自动并入其所属池；只做并集而不移除旧池，以保留用户明确建立的跨池组合筛选。
   const updateJournals = (values: string[]) => {
     const journalPools = facets.journals
       .filter((item) => values.includes(item.value) && item.group)
@@ -71,6 +83,7 @@ export function FilterPanel({ open, setOpen, query, update, facets, clear }: Pro
       pool: [...new Set([...selectedPools, ...journalPools])].join(','),
     });
   };
+  // 上限使用浏览器本地“今天”，与首页快捷日期范围保持同一时区语义。
   const today = isoLocal(new Date());
   return (
     <>
@@ -78,6 +91,7 @@ export function FilterPanel({ open, setOpen, query, update, facets, clear }: Pro
         <AdjustmentsHorizontalIcon className="h-4 w-4" />{t.filter}{active > 0 && <span className="tabular rounded bg-white/20 px-1.5 py-0.5 text-[11px]">{active}</span>}
       </button>
       <AnimatePresence initial={false}>
+        {/* height:auto 动画使筛选项可响应式换行，而无需维护易失真的固定面板高度。 */}
         {open && (
           <motion.section initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="col-span-full" aria-label={t.filter}>
             <div className="mt-4 rounded-xl border border-neutral-200 bg-neutral-50/80 p-4 dark:bg-neutral-900/40 sm:p-5">
@@ -116,6 +130,7 @@ export function FilterPanel({ open, setOpen, query, update, facets, clear }: Pro
                 </div>
               </div>
               <div className="mt-4 flex justify-end">
+                {/* 清空后主动收起，明确反馈高级条件已经全部退出。 */}
                 <button type="button" onClick={() => { clear(); setOpen(false); }} className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-500 transition-colors hover:text-accent"><XMarkIcon className="h-3.5 w-3.5" />{t.clear}</button>
               </div>
             </div>

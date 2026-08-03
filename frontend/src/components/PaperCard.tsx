@@ -1,5 +1,12 @@
 'use client';
 
+/**
+ * 首页文献卡片。
+ *
+ * 标题与标签保持个人博客论文卡片层级；摘要只呈现当前语言的一份文本，来源、BibTeX
+ * 与网络方法标签则作为次级操作放在底部，避免主阅读路径被元数据打断。
+ */
+
 import { useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -9,15 +16,16 @@ import {
   CircleStackIcon,
   ClipboardDocumentCheckIcon,
   ClipboardDocumentIcon,
-  DocumentTextIcon,
 } from '@heroicons/react/24/outline';
 import { useApp } from '@/components/AppProviders';
+import { ExpandableAbstract } from '@/components/ExpandableAbstract';
 import { formatDate, networkMethodLabel, poolLabel, tierLabel } from '@/lib/labels';
 import type { Paper } from '@/types/api';
 
 export function PaperCard({ paper }: { paper: Paper }) {
+  /** BibTeX 是唯一保留的卡片内扩展面板；摘要由行内组件独立管理。 */
   const { locale, t } = useApp();
-  const [expanded, setExpanded] = useState<'abstract' | 'bibtex' | null>(null);
+  const [bibtexExpanded, setBibtexExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
   const translatedTitle = locale === 'zh' ? paper.title_zh : '';
   const primaryTitle = translatedTitle || paper.title;
@@ -25,6 +33,7 @@ export function PaperCard({ paper }: { paper: Paper }) {
   const abstract = locale === 'zh' ? (paper.abstract_zh || paper.abstract) : paper.abstract;
 
   const copyBibtex = async () => {
+    // 复制状态短暂保留，既反馈成功又避免永久占用按钮语义。
     await navigator.clipboard.writeText(paper.bibtex);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1600);
@@ -62,7 +71,14 @@ export function PaperCard({ paper }: { paper: Paper }) {
         )}
       </div>
 
-      {abstract && <p className="mt-3 line-clamp-3 text-sm leading-6 text-neutral-600 dark:text-neutral-500">{abstract}</p>}
+      {abstract && (
+        <ExpandableAbstract
+          key={`${paper.id}:${locale}`}
+          text={abstract}
+          expandLabel={t.expandAbstract}
+          collapseLabel={t.collapseAbstract}
+        />
+      )}
 
       {paper.keywords.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
@@ -76,13 +92,8 @@ export function PaperCard({ paper }: { paper: Paper }) {
             <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5" />{t.original}
           </a>
         )}
-        {(paper.abstract || paper.abstract_zh) && (
-          <button type="button" onClick={() => setExpanded(expanded === 'abstract' ? null : 'abstract')} className="action-button" aria-expanded={expanded === 'abstract'}>
-            <DocumentTextIcon className="h-3.5 w-3.5" />{t.abstract}
-          </button>
-        )}
         {paper.bibtex && (
-          <button type="button" onClick={() => setExpanded(expanded === 'bibtex' ? null : 'bibtex')} className="action-button" aria-expanded={expanded === 'bibtex'}>
+          <button type="button" onClick={() => setBibtexExpanded((value) => !value)} className="action-button" aria-expanded={bibtexExpanded}>
             <BookOpenIcon className="h-3.5 w-3.5" />{t.bibtex}
           </button>
         )}
@@ -93,15 +104,7 @@ export function PaperCard({ paper }: { paper: Paper }) {
       </div>
 
       <AnimatePresence initial={false}>
-        {expanded === 'abstract' && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
-            <div className="mt-4 rounded-lg border border-neutral-200 bg-neutral-50 p-4 text-sm leading-7 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-500">
-              {abstract || t.noAbstract}
-              {locale === 'zh' && paper.abstract_zh && paper.abstract && <p className="mt-4 border-t border-neutral-200 pt-4">{paper.abstract}</p>}
-            </div>
-          </motion.div>
-        )}
-        {expanded === 'bibtex' && (
+        {bibtexExpanded && (
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
             <div className="relative mt-4 rounded-lg border border-neutral-200 bg-neutral-50 p-4 dark:bg-neutral-800">
               <pre className="overflow-x-auto whitespace-pre-wrap pr-10 font-mono text-xs leading-6 text-neutral-600 dark:text-neutral-500">{paper.bibtex}</pre>

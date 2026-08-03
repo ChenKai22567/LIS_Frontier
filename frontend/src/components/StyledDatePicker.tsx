@@ -6,6 +6,7 @@ import { CalendarDaysIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } 
 import { useApp } from '@/components/AppProviders';
 import { isoLocal } from '@/lib/dateRanges';
 
+/** 日期值统一采用无时区的 YYYY-MM-DD；min/max 与可用年份分别控制合法范围和数据提示。 */
 interface Props {
   value: string;
   onChange: (value: string) => void;
@@ -17,16 +18,25 @@ interface Props {
   availableYears?: number[];
 }
 
+/**
+ * 只接受严格 ISO 日期，避免 `new Date(string)` 在不同浏览器把无时区日期解释成 UTC 或本地时间。
+ * 用数字构造函数明确得到本地午夜，与快捷日期筛选保持一致。
+ */
 function parseIso(value: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return null;
   return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
 }
 
+/** 月历状态固定在每月 1 日，翻月时不会受 29/30/31 日溢出影响。 */
 function monthStart(value: Date): Date {
   return new Date(value.getFullYear(), value.getMonth(), 1);
 }
 
+/**
+ * 自定义日期选择器同时提供月历与十年年份面板；灰色年份表示当前数据 facet 中没有记录，
+ * 但只要未超出 min/max 仍允许选择，以区分“没有信息”与“日期不合法”。
+ */
 export function StyledDatePicker({ value, onChange, ariaLabel, placeholder, min = '', max = '', align = 'left', availableYears = [] }: Props) {
   const { locale, t } = useApp();
   const today = useMemo(() => new Date(), []);
@@ -38,6 +48,7 @@ export function StyledDatePicker({ value, onChange, ariaLabel, placeholder, min 
   const menuId = useId();
   const selectedDate = parseIso(value);
   const formatterLocale = locale === 'zh' ? 'zh-CN' : 'en-US';
+  // 桌面端使用本地化易读日期，窄屏改用紧凑数字格式，防止两列日期框文本被截断。
   const displayValue = selectedDate
     ? new Intl.DateTimeFormat(formatterLocale, { year: 'numeric', month: 'short', day: 'numeric' }).format(selectedDate)
     : placeholder;
@@ -46,24 +57,29 @@ export function StyledDatePicker({ value, onChange, ariaLabel, placeholder, min 
   const availableYearSet = useMemo(() => new Set(availableYears), [availableYears]);
   const minYear = parseIso(min)?.getFullYear();
   const maxYear = parseIso(max)?.getFullYear();
+  // 选取一个已知周一作为起点，生成“周一到周日”的本地化窄字符表头。
   const weekdayLabels = useMemo(
     () => Array.from({ length: 7 }, (_, index) => new Intl.DateTimeFormat(formatterLocale, { weekday: 'narrow' }).format(new Date(2026, 0, 5 + index))),
     [formatterLocale],
   );
   const days = useMemo(() => {
+    // 将原生周日=0 转为周一=0，与中文及学术日历的常用周序一致。
     const offset = (new Date(month.getFullYear(), month.getMonth(), 1).getDay() + 6) % 7;
     const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
     const cells = Math.ceil((offset + count) / 7) * 7;
+    // 空单元格补齐整周，保证月份切换时表格列位置稳定。
     return Array.from({ length: cells }, (_, index) => {
       const day = index - offset + 1;
       return day > 0 && day <= count ? day : null;
     });
   }, [month]);
 
+  // 日期一经选中立即提交并关闭，减少移动端额外的“确认”步骤。
   const choose = (day: number) => {
     onChange(isoLocal(new Date(month.getFullYear(), month.getMonth(), day)));
     setOpen(false);
   };
+  // ISO 日期按字典序即可比较年月日，省去再次解析并规避时区偏移。
   const outsideRange = (candidate: string) => Boolean((min && candidate < min) || (max && candidate > max));
 
   return (
@@ -72,6 +88,7 @@ export function StyledDatePicker({ value, onChange, ariaLabel, placeholder, min 
         whileTap={{ scale: 0.99 }}
         type="button"
         onClick={() => {
+          // 每次重新打开都以当前已选日期为中心，避免用户上次浏览的远端月份造成困惑。
           if (!open) {
             const target = monthStart(parseIso(value) || today);
             setMonth(target);
@@ -119,6 +136,7 @@ export function StyledDatePicker({ value, onChange, ariaLabel, placeholder, min 
               <div className="mt-3 grid grid-cols-5 gap-2 py-2">
                 {Array.from({ length: 10 }, (_, index) => decadeStart + index).map((year) => {
                   const selected = year === month.getFullYear();
+                  // hasData 只影响颜色，不禁用年份；用户仍可构造尚无结果的合法日期筛选。
                   const hasData = availableYearSet.has(year);
                   const disabled = Boolean((minYear && year < minYear) || (maxYear && year > maxYear));
                   return (
@@ -163,6 +181,7 @@ export function StyledDatePicker({ value, onChange, ariaLabel, placeholder, min 
               </div>
             )}
             <div className="mt-3 flex items-center justify-between border-t border-neutral-200 pt-2 dark:border-[rgba(148,163,184,0.18)]">
+              {/* 清除与今天都复用同一 onChange 协议，不在组件内保留第二份已选状态。 */}
               <button type="button" onClick={() => { onChange(''); setOpen(false); }} className="text-xs text-neutral-500 transition-colors hover:text-accent">{t.clearDate}</button>
               <button type="button" disabled={outsideRange(todayIso)} onClick={() => { onChange(todayIso); setOpen(false); }} className="text-xs font-semibold text-accent transition-opacity hover:opacity-70 disabled:opacity-30">{t.today}</button>
             </div>
@@ -170,6 +189,7 @@ export function StyledDatePicker({ value, onChange, ariaLabel, placeholder, min 
         )}
       </AnimatePresence>
 
+      {/* 菜单外点击关闭；独立 button 也让键盘焦点可离开弹层而不依赖全局事件监听。 */}
       {open && <button type="button" className="fixed inset-0 z-40 cursor-default" aria-label="Close calendar" onClick={() => setOpen(false)} />}
     </div>
   );

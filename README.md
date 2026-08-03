@@ -10,7 +10,7 @@
 - 每日日更后自动重试最近 180 天内缺摘要或缺必需译文的文献，并记录重排队数量。
 - `core / proxy / eco / other` 可解释分级，并保存命中词作为判定依据。
 - DeepSeek 二次判定社会网络分析与复杂网络分析，仅高置信度结果成为正式标签。
-- 中英文、明暗主题、URL 同步搜索/筛选/排序/分页，并提供年份日历、期刊/期刊池联动多选、详情、摘要与 BibTeX。
+- 中英文、明暗主题、URL 同步搜索/筛选/排序/分页，并提供年份日历、期刊/期刊池联动多选、详情、摘要与 BibTeX；长摘要在第三行原省略号处下拉展开，且只显示当前语言的一份内容。
 - 默认显示近 7 天并按相关性排序；手机端 10 篇/页、桌面端 25 篇/页，页码和每页数量均可选择。
 - Docker Compose 部署、Caddy HTTPS + 多用户 Basic Auth、PostgreSQL 持久卷与本机加密备份。
 
@@ -88,6 +88,8 @@ docker compose run --rm worker python -m app.worker --once
 ```
 
 常驻 Worker 启动时如发现数据库为空，会自动执行最近两年的首次回溯；此后每天 06:30（Asia/Shanghai）自动执行最近 14 天的重叠窗口。PostgreSQL advisory lock 防止并发任务重复运行。
+
+采集批次记录会区分定时、人工、回溯与首次自动回填。首页“最近更新”取最近一次成功自动批次的启动时间，并固定按 `Asia/Shanghai` 展示；人工维护和异步摘要/翻译补全不会污染该时间。
 
 采集使用两阶段提交：Worker 先将完整 Crossref 真实元数据分批提交，页面可立即检索；Enricher 再独立补充 OpenAlex/可选 Semantic Scholar、DeepSeek 网络方法判定和翻译。模型或翻译超时不会回滚已入库文献；Enricher 每 10 篇提交一次，容器重启后会继续处理 `pending/processing` 队列。
 

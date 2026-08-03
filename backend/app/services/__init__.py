@@ -1,1 +1,1 @@
-"""Data-source, normalization, classification, translation and ingestion services."""
+"""数据源、规范化、分类、翻译、采集与补全等业务服务。"""

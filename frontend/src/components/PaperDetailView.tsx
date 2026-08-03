@@ -9,6 +9,10 @@ import { fetchPaper } from '@/lib/api';
 import { formatDate, formatDateTime, networkMethodLabel, poolLabel, tierLabel } from '@/lib/labels';
 import type { PaperDetail } from '@/types/api';
 
+/**
+ * 静态详情页从查询串读取 UUID，再调用只读 API 获取完整记录；这种形式兼容 Next.js `output: export`。
+ * 页面只渲染纯文本字段，外部元数据即使含 HTML 片段也不会被当作可执行标记注入 DOM。
+ */
 export function PaperDetailView() {
   const params = useSearchParams();
   const id = params.get('id') || '';
@@ -18,6 +22,7 @@ export function PaperDetailView() {
   const [error, setError] = useState(false);
 
   useEffect(() => {
+    // 缺少 id 时直接进入错误态，避免向 `/papers/` 发出没有意义且可能命中列表路由的请求。
     if (!id) { setLoading(false); setError(true); return; }
     const controller = new AbortController();
     setLoading(true);
@@ -25,12 +30,14 @@ export function PaperDetailView() {
       .then(setPaper)
       .catch((reason: unknown) => { if ((reason as Error).name !== 'AbortError') setError(true); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    // 切换详情链接或离开页面时取消旧请求，防止迟到响应覆盖当前文献。
     return () => controller.abort();
   }, [id]);
 
   if (loading) return <DetailSkeleton />;
   if (error || !paper) return <main id="main-content" className="mx-auto max-w-4xl px-4 py-20 text-center"><h1 className="font-serif text-3xl font-semibold">{t.notFound}</h1><Link href="/" className="action-button mt-6"><ArrowLeftIcon className="h-4 w-4" />{t.back}</Link></main>;
 
+  // 中文界面优先译题，但译题缺失时无缝回退原题，避免出现空标题。
   const primaryTitle = locale === 'zh' && paper.title_zh ? paper.title_zh : paper.title;
   return (
     <main id="main-content" className="mx-auto max-w-4xl px-4 pb-12 pt-12 sm:px-6 sm:pt-16 lg:px-8 lg:pt-20">
@@ -44,6 +51,7 @@ export function PaperDetailView() {
             <span className="tabular text-sm font-medium text-neutral-500">{paper.year || '—'}</span>
           </div>
         </div>
+        {/* 仅在主标题使用译题时补充一次原题，英文界面不会重复显示同一内容。 */}
         {primaryTitle !== paper.title && <p className="mt-4 text-lg leading-relaxed text-neutral-500">{paper.title}</p>}
         <p className="mt-5 leading-7 text-neutral-600 dark:text-neutral-500">{paper.authors.join(', ')}</p>
         <p className="mt-1 font-medium text-accent">{paper.journal_name}</p>
@@ -54,6 +62,7 @@ export function PaperDetailView() {
         </div>
 
         <DetailSection title={t.abstract}>
+          {/* 详情页有足够空间展示双语摘要；中文摘要在前，原文以分隔线明确区分来源语言。 */}
           {paper.abstract_zh && locale === 'zh' && <p>{paper.abstract_zh}</p>}
           {paper.abstract && <p className={paper.abstract_zh && locale === 'zh' ? 'mt-5 border-t border-neutral-200 pt-5 text-neutral-500' : ''}>{paper.abstract}</p>}
           {!paper.abstract && !paper.abstract_zh && <p className="text-neutral-500">{t.noAbstract}</p>}
@@ -79,6 +88,7 @@ export function PaperDetailView() {
         </DetailSection>
 
         <DetailSection title={t.bibtex}>
+          {/* Clipboard API 由明确用户点击触发，满足浏览器安全策略且无需额外权限预取。 */}
           <div className="relative rounded-lg bg-neutral-50 p-5 dark:bg-neutral-800"><pre className="overflow-x-auto whitespace-pre-wrap pr-8 font-mono text-xs leading-6 text-neutral-600 dark:text-neutral-500">{paper.bibtex}</pre><button type="button" onClick={() => navigator.clipboard.writeText(paper.bibtex)} className="absolute right-3 top-3 rounded-md p-2 text-neutral-500 hover:bg-background hover:text-accent" aria-label={t.copy}><ClipboardDocumentIcon className="h-4 w-4" /></button></div>
         </DetailSection>
 
@@ -100,14 +110,17 @@ export function PaperDetailView() {
   );
 }
 
+/** 详情区块统一标题层级和纵向节奏，保证新增元数据时不会复制整套样式。 */
 function DetailSection({ title, children }: { title: string; children: React.ReactNode }) {
   return <section className="mt-12 border-t border-neutral-200 pt-7"><h2 className="font-serif text-2xl font-semibold text-primary">{title}</h2><div className="mt-4 text-sm leading-7 text-neutral-600 dark:text-neutral-500">{children}</div></section>;
 }
 
+/** `<dt>/<dd>` 保留字段名与值的语义关联，窄屏时再由父级网格自然降为单列。 */
 function Meta({ label, value }: { label: string; value: string }) {
   return <div><dt className="text-xs font-medium text-neutral-500">{label}</dt><dd className="tabular mt-1 break-words text-sm text-primary">{value}</dd></div>;
 }
 
+/** 与真实详情宽度一致的占位骨架，用于抑制请求阶段的布局跳动。 */
 function DetailSkeleton() {
   return <main id="main-content" className="mx-auto max-w-4xl px-4 py-20"><div className="skeleton h-5 w-28" /><div className="skeleton mt-10 h-12 w-4/5" /><div className="skeleton mt-5 h-5 w-1/2" /><div className="skeleton mt-14 h-40 w-full" /></main>;
 }

@@ -24,7 +24,7 @@ v1 API 只允许读取，统一前缀为 `/api/v1`。生产环境由 Caddy 对 A
 
 期刊和期刊池同时存在时采用条件组合：二者在当前数据中存在重合记录时取交集；完全不重合时取并集。仅传期刊或仅传期刊池时，另一个字段不参与筛选。这样既能精确限定某一池内的期刊，也能保留跨池组合检索。
 
-响应包含 `items`、`total`、`page`、`page_size`、全部筛选分面以及 `last_updated_at`。期刊分面额外返回所属池 `group`，年份分面返回真实有文献的年份及数量，供前端联动和年份状态展示。筛选条件与页码由前端同步到 URL，可以复制链接复现结果。
+响应包含 `items`、`total`、`page`、`page_size`、全部筛选分面以及 `last_updated_at`。`last_updated_at` 表示最近一次成功自动采集的启动时间，不会因异步补全或手工回溯改变；时间戳统一带 UTC 时区。期刊分面额外返回所属池 `group`，年份分面返回真实有文献的年份及数量，供前端联动和年份状态展示。筛选条件与页码由前端同步到 URL，可以复制链接复现结果。
 
 本地 Agent 可使用 [LIS-Frontier-Skill](https://github.com/ChenKai22567/LIS-Frontier-Skill) 顺序读取这些接口。生产环境凭据必须通过 Agent 进程的 `LIS_FRONTIER_USERNAME`、`LIS_FRONTIER_PASSWORD` 环境变量提供，禁止放入 URL 或周报文件。
 
@@ -42,8 +42,8 @@ GET /api/v1/papers?q=bibliometric&tier=core,proxy&sort=tier&page=1&page_size=25
 
 ## 状态接口
 
-- `GET /api/v1/stats`：总文献、启用期刊数、四种相关性数量和最近更新时间。
-- `GET /api/v1/runs/latest`：最近采集窗口、成功/失败期刊、抓取/新增/更新/重复/重新补全/限流数量和错误摘要；重新补全数位于 `requeued_for_enrichment`。
+- `GET /api/v1/stats`：总文献、启用期刊数、四种相关性数量和最近一次成功自动采集的启动时间。
+- `GET /api/v1/runs/latest`：最近一次自动采集尝试的窗口、`run_kind`、成功/失败期刊、抓取/新增/更新/重复/重新补全/限流数量和错误摘要；失败尝试也会返回，重新补全数位于 `requeued_for_enrichment`。
 - `GET /api/v1/health`：API 与数据库连通性；正常时为 `200` 与 `{"status":"ok","database":"ok"}`。
 
 ## 参数错误
