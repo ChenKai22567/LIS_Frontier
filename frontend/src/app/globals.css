@@ -114,15 +114,16 @@ button, a, input, select { outline-offset: 3px; }
 .tabular { font-variant-numeric: tabular-nums; }
 
 /*
- * 折叠按钮的 20px 视觉高度低于摘要 24px 行高。左侧渐变只覆盖原生“...”，
- * 不额外预留整行宽度；展开后同一按钮回到正文末尾，摘要内容仍只出现一次。
+ * 折叠态只显示方向图标：18px 按钮低于摘要的 24px 行高，且不再绘制边框或省略号。
+ * 左侧渐变负责遮住 line-clamp 生成的原生省略号；展开后按钮仍跟随同一段正文末尾。
  */
-.abstract-toggle { display: inline-flex; height: 1.25rem; min-width: 1.55rem; align-items: center; justify-content: center; gap: .05rem; border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--neutral-200)); border-radius: .35rem; background: var(--paper-card-surface); padding: 0 .28rem; color: var(--accent-dark); font-size: .6875rem; font-weight: 600; line-height: 1; vertical-align: .08em; transition: border-color .2s, background .2s, color .2s, transform .2s; }
+.abstract-toggle { display: inline-flex; height: 1.125rem; min-width: 1.45rem; align-items: center; justify-content: center; border: 0; border-radius: .3rem; background: var(--paper-card-surface); padding: 0 .22rem; color: var(--accent-dark); font-size: .6875rem; font-weight: 600; line-height: 1; vertical-align: .08em; transition: background .2s, color .2s, transform .2s; }
 .abstract-toggle svg { height: .72rem; width: .72rem; stroke-width: 2; }
-.abstract-toggle:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--paper-card-surface)); color: var(--accent-dark); transform: translateY(-1px); }
+.abstract-toggle:hover { background: color-mix(in srgb, var(--accent) 10%, var(--paper-card-surface)); color: var(--accent-dark); transform: translateY(-1px); }
+.abstract-toggle:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
 .abstract-toggle:active { transform: translateY(1px) scale(.98); }
-.abstract-toggle-collapsed { position: absolute; bottom: .125rem; right: 0; z-index: 1; }
-.abstract-toggle-collapsed::before { position: absolute; bottom: -1px; right: calc(100% - 1px); top: -1px; width: 1.35rem; background: linear-gradient(to right, transparent, var(--paper-card-surface) 82%); content: ""; pointer-events: none; }
+.abstract-toggle-collapsed { position: absolute; bottom: .1875rem; right: 0; z-index: 1; }
+.abstract-toggle-collapsed::before { position: absolute; bottom: 0; right: calc(100% - 1px); top: 0; width: 1.5rem; background: linear-gradient(to right, transparent, var(--paper-card-surface) 78%); content: ""; pointer-events: none; }
 .abstract-toggle-expanded { margin-left: .3rem; }
 
 /* 骨架屏只表达加载状态；降低动画偏好时统一关闭非必要运动。 */

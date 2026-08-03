@@ -85,7 +85,6 @@ export function ExpandableAbstract({ text, expandLabel, collapseLabel }: Expanda
           aria-label={expandLabel}
           title={expandLabel}
         >
-          <span aria-hidden="true">…</span>
           <ChevronDownIcon aria-hidden="true" />
         </button>
       )}
