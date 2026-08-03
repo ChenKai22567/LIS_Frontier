@@ -1,7 +1,17 @@
 import type { IngestionRun, PaperDetail, PaperListResponse, PaperQuery, Stats } from '@/types/api';
 
 // 默认使用同源 `/api/v1`，部署时无需向浏览器暴露服务器地址；环境变量仅用于本地分离调试。
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || '/api/v1';
+const configuredApiBase = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
+const localApiPattern = /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/i;
+
+/**
+ * Next 静态导出会在构建时把 NEXT_PUBLIC_* 固化进浏览器脚本。本地 `.env.local` 若被
+ * 误用于生产构建，公网访客就会请求各自电脑的 127.0.0.1。生产模式因此拒绝回环地址，
+ * 但开发模式仍允许前后端分端口调试；非本机的显式 API 地址保持可配置。
+ */
+const API_BASE = process.env.NODE_ENV === 'production' && configuredApiBase && localApiPattern.test(configuredApiBase)
+  ? '/api/v1'
+  : configuredApiBase || '/api/v1';
 
 /**
  * 所有只读接口共享请求行为：明确 JSON、禁用浏览器缓存，并透传 AbortSignal。
