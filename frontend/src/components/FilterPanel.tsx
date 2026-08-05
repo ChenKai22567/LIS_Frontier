@@ -59,7 +59,11 @@ export function FilterPanel({ open, setOpen, query, update, facets, clear }: Pro
     meta: String(item.count),
     description: item.group && description ? description(item.group) : undefined,
   }));
-  // 选择期刊池后缩小候选期刊列表，但始终保留已选期刊，防止切换池时选项从 UI 中“消失”。
+  // 期刊所关联的池只用于半选提示，不写入 query.pool；因此选择期刊本身不会反向裁剪候选期刊。
+  const linkedPools = [...new Set(facets.journals
+    .filter((item) => selectedJournals.includes(item.value) && item.group)
+    .map((item) => item.group as string))];
+  // 只有用户主动勾选的期刊池才缩小候选列表；已选期刊始终保留，以支持跨池并集组合。
   const journalFacets = facets.journals.filter((item) => (
     selectedJournals.includes(item.value)
     || selectedPools.length === 0
@@ -73,15 +77,9 @@ export function FilterPanel({ open, setOpen, query, update, facets, clear }: Pro
   const updateMulti = (field: 'journal' | 'pool' | 'tier' | 'network_method', values: string[]) => {
     update({ [field]: values.join(',') });
   };
-  // 选择期刊时自动并入其所属池；只做并集而不移除旧池，以保留用户明确建立的跨池组合筛选。
+  // 期刊变化只更新 journal。所属池由 linkedPools 实时派生，避免把关联提示误当成显式池过滤。
   const updateJournals = (values: string[]) => {
-    const journalPools = facets.journals
-      .filter((item) => values.includes(item.value) && item.group)
-      .map((item) => item.group as string);
-    update({
-      journal: values.join(','),
-      pool: [...new Set([...selectedPools, ...journalPools])].join(','),
-    });
+    update({ journal: values.join(',') });
   };
   // 上限使用浏览器本地“今天”，与首页快捷日期范围保持同一时区语义。
   const today = isoLocal(new Date());
@@ -108,7 +106,7 @@ export function FilterPanel({ open, setOpen, query, update, facets, clear }: Pro
                 </div>
                 <div className="col-span-full min-w-0 text-xs font-medium text-neutral-600 sm:col-span-1">
                   {t.pool}
-                  <StyledMultiSelect values={selectedPools} onChange={(values) => updateMulti('pool', values)} options={multiOptions(facets.pools, (value) => poolLabel(value, locale))} ariaLabel={t.pool} allLabel={t.all} selectedLabel={selectedLabel} doneLabel={t.done} emptyLabel={t.noOptions} />
+                  <StyledMultiSelect values={selectedPools} indeterminateValues={linkedPools} onChange={(values) => updateMulti('pool', values)} options={multiOptions(facets.pools, (value) => poolLabel(value, locale))} ariaLabel={t.pool} allLabel={t.all} selectedLabel={selectedLabel} doneLabel={t.done} emptyLabel={t.noOptions} />
                 </div>
                 <div className="col-span-full min-w-0 text-xs font-medium text-neutral-600 sm:col-span-1">
                   <span className="flex items-center justify-between gap-2"><span>{t.journal}</span><span className="truncate text-[10px] font-normal text-accent">{t.journalPoolLinked}</span></span>

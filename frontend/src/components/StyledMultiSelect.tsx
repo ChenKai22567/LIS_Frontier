@@ -2,7 +2,7 @@
 
 import { useId, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { CheckIcon, ChevronDownIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
+import { CheckIcon, ChevronDownIcon, MagnifyingGlassIcon, MinusIcon } from '@heroicons/react/24/outline';
 
 /** 多选项可附带数量与分组说明，主标签仍保持简洁，详细信息只在展开菜单中出现。 */
 export interface StyledMultiSelectOption {
@@ -15,6 +15,11 @@ export interface StyledMultiSelectOption {
 /** 组件只维护 UI 状态，最终选中值由调用方持有，便于同步进统一查询参数。 */
 interface Props {
   values: string[];
+  /**
+   * 由其他筛选条件推导出的关联值：菜单以减号表示，但不属于主动筛选值。
+   * 用户点击关联值后，它会进入 values 并转为普通对勾；再次取消则退回减号。
+   */
+  indeterminateValues?: string[];
   options: StyledMultiSelectOption[];
   onChange: (values: string[]) => void;
   ariaLabel: string;
@@ -33,6 +38,7 @@ interface Props {
  */
 export function StyledMultiSelect({
   values,
+  indeterminateValues = [],
   options,
   onChange,
   ariaLabel,
@@ -47,8 +53,11 @@ export function StyledMultiSelect({
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const menuId = useId();
-  // 只从当前 options 解析已选标签；已选值暂不在候选集中时仍由数字摘要保留其存在感。
-  const selected = options.filter((option) => values.includes(option.value));
+  // 主动值优先于半选值，确保用户显式勾选一个关联项后只显示对勾，不重复计数。
+  const passiveValues = indeterminateValues.filter((value) => !values.includes(value));
+  const displayedValues = [...new Set([...values, ...passiveValues])];
+  // 只从当前 options 解析标签；值暂不在候选集中时仍由数字摘要保留其存在感。
+  const selected = options.filter((option) => displayedValues.includes(option.value));
   const filtered = useMemo(() => {
     // 标签和期刊池说明同时参与搜索，便于按期刊名或所属主题池定位选项。
     const needle = search.trim().toLocaleLowerCase();
@@ -56,13 +65,13 @@ export function StyledMultiSelect({
     return options.filter((option) => `${option.label} ${option.description || ''}`.toLocaleLowerCase().includes(needle));
   }, [options, search]);
   // 一至两个选项直接显示名称，更多选项改为计数，避免按钮宽度随选择无限增长。
-  const summary = values.length === 0
+  const summary = displayedValues.length === 0
     ? allLabel
     : selected.length === 1
       ? selected[0].label
       : selected.length === 2
         ? selected.map((option) => option.label).join(' · ')
-        : selectedLabel(values.length);
+        : selectedLabel(displayedValues.length);
 
   // 保持选择顺序稳定，既让 URL 可预测，也避免每次切换造成菜单条目视觉重排。
   const toggle = (value: string) => {
@@ -81,7 +90,7 @@ export function StyledMultiSelect({
         aria-controls={menuId}
       >
         <span className="min-w-0 flex-1 truncate">{summary}</span>
-        {values.length > 0 && <span className="tabular shrink-0 rounded bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent">{values.length}</span>}
+        {displayedValues.length > 0 && <span className="tabular shrink-0 rounded bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent">{displayedValues.length}</span>}
         <ChevronDownIcon className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
       </motion.button>
 
@@ -116,28 +125,30 @@ export function StyledMultiSelect({
               <button
                 type="button"
                 onClick={() => onChange([])}
-                className={`flex w-full items-center gap-3 px-3 py-2 text-left text-sm transition-colors duration-200 hover:bg-neutral-50 dark:hover:bg-neutral-700 ${values.length === 0 ? 'bg-accent/10 text-accent' : 'text-neutral-700 dark:text-neutral-300'}`}
+                className={`flex w-full items-center gap-3 px-3 py-2 text-left text-sm transition-colors duration-200 hover:bg-neutral-50 dark:hover:bg-neutral-700 ${displayedValues.length === 0 ? 'bg-accent/10 text-accent' : 'text-neutral-700 dark:text-neutral-300'}`}
                 role="option"
-                aria-selected={values.length === 0}
+                aria-selected={displayedValues.length === 0}
               >
-                <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${values.length === 0 ? 'border-accent bg-accent text-white' : 'border-neutral-300 dark:border-neutral-600'}`}>
-                  {values.length === 0 && <CheckIcon className="h-3 w-3" />}
+                <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${displayedValues.length === 0 ? 'border-accent bg-accent text-white' : 'border-neutral-300 dark:border-neutral-600'}`}>
+                  {displayedValues.length === 0 && <CheckIcon className="h-3 w-3" />}
                 </span>
                 <span className="min-w-0 flex-1">{allLabel}</span>
               </button>
               {filtered.map((option) => {
                 const isSelected = values.includes(option.value);
+                const isIndeterminate = !isSelected && passiveValues.includes(option.value);
+                const isMarked = isSelected || isIndeterminate;
                 return (
                   <button
                     key={option.value}
                     type="button"
                     onClick={() => toggle(option.value)}
-                    className={`flex w-full items-center gap-3 px-3 py-2 text-left text-sm transition-colors duration-200 hover:bg-neutral-50 dark:hover:bg-neutral-700 ${isSelected ? 'bg-accent/10 text-accent' : 'text-neutral-700 dark:text-neutral-300'}`}
+                    className={`flex w-full items-center gap-3 px-3 py-2 text-left text-sm transition-colors duration-200 hover:bg-neutral-50 dark:hover:bg-neutral-700 ${isMarked ? 'bg-accent/10 text-accent' : 'text-neutral-700 dark:text-neutral-300'}`}
                     role="option"
-                    aria-selected={isSelected}
+                    aria-selected={isMarked}
                   >
-                    <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${isSelected ? 'border-accent bg-accent text-white' : 'border-neutral-300 dark:border-neutral-600'}`}>
-                      {isSelected && <CheckIcon className="h-3 w-3" />}
+                    <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${isSelected ? 'border-accent bg-accent text-white' : isIndeterminate ? 'border-accent bg-accent/10 text-accent' : 'border-neutral-300 dark:border-neutral-600'}`}>
+                      {isSelected ? <CheckIcon className="h-3 w-3" /> : isIndeterminate ? <MinusIcon className="h-3 w-3" /> : null}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block break-words">{option.label}</span>
@@ -150,7 +161,7 @@ export function StyledMultiSelect({
               {filtered.length === 0 && <p className="px-3 py-5 text-center text-xs text-neutral-400">{emptyLabel}</p>}
             </div>
             <div className="flex items-center justify-between border-t border-neutral-200 px-3 py-2 dark:border-[rgba(148,163,184,0.18)]">
-              <span className="tabular text-[11px] text-neutral-400">{values.length ? selectedLabel(values.length) : allLabel}</span>
+              <span className="tabular text-[11px] text-neutral-400">{displayedValues.length ? selectedLabel(displayedValues.length) : allLabel}</span>
               <button type="button" onClick={() => setOpen(false)} className="text-xs font-semibold text-accent transition-opacity hover:opacity-70">{doneLabel}</button>
             </div>
           </motion.div>
