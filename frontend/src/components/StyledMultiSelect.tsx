@@ -147,7 +147,7 @@ export function StyledMultiSelect({
                     role="option"
                     aria-selected={isMarked}
                   >
-                    <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${isSelected ? 'border-accent bg-accent text-white' : isIndeterminate ? 'border-accent bg-accent/10 text-accent' : 'border-neutral-300 dark:border-neutral-600'}`}>
+                    <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${isMarked ? 'border-accent bg-accent text-white' : 'border-neutral-300 dark:border-neutral-600'}`}>
                       {isSelected ? <CheckIcon className="h-3 w-3" /> : isIndeterminate ? <MinusIcon className="h-3 w-3" /> : null}
                     </span>
                     <span className="min-w-0 flex-1">
