@@ -196,6 +196,14 @@ def test_briefing_context_markdown_json_focus_and_paper(tmp_path, monkeypatch) -
                 headers={"If-None-Match": alias_json.headers["etag"]},
             )
             assert alias_cached.status_code == 304
+            weak_cached = client.get(
+                "/api/weekly",
+                params={"as_of": "2026-08-08"},
+                headers={
+                    "If-None-Match": f'"obsolete", W/{alias_json.headers["etag"]}'
+                },
+            )
+            assert weak_cached.status_code == 304
 
             # 旧客户端可通过查询参数或 Accept 显式取得原 Markdown，且共享独立 ETag。
             markdown = client.get(

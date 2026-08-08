@@ -29,6 +29,27 @@ def _etag_for_format(etag: str, response_format: str) -> str:
     return etag.replace("-json\"", f"-{response_format}\"")
 
 
+def _etag_matches(if_none_match: str | None, current_etag: str) -> bool:
+    """按 GET 请求的弱比较语义匹配单个或多个实体标签。
+
+    Nginx 压缩 JSON 后会把应用生成的强 ETag 改写为 ``W/`` 弱 ETag。浏览器把该值
+    原样发回时，去掉弱标记后仍代表同一响应实体；同时兼容逗号分隔列表与 ``*``。
+    """
+
+    if not if_none_match:
+        return False
+
+    def normalize(value: str) -> str:
+        candidate = value.strip()
+        return candidate[2:].lstrip() if candidate.casefold().startswith("w/") else candidate
+
+    normalized_current = normalize(current_etag)
+    return any(
+        candidate.strip() == "*" or normalize(candidate) == normalized_current
+        for candidate in if_none_match.split(",")
+    )
+
+
 def _alias_format(
     response_format: Literal["json", "markdown"] | None,
     accept: str | None,
@@ -75,7 +96,7 @@ def _response(
     )
     etag = _etag_for_format(base_etag, response_format)
     headers = {"ETag": etag, "Cache-Control": CACHE_CONTROL, "Vary": "Accept"}
-    if if_none_match == etag:
+    if _etag_matches(if_none_match, etag):
         return Response(status_code=304, headers=headers)
     if response_format == "markdown":
         return Response(
@@ -141,7 +162,7 @@ def paper_briefing(
     context, base_etag = BriefingContextBuilder(session, get_settings()).build_paper(paper_id)
     etag = _etag_for_format(base_etag, response_format)
     headers = {"ETag": etag, "Cache-Control": CACHE_CONTROL, "Vary": "Accept"}
-    if if_none_match == etag:
+    if _etag_matches(if_none_match, etag):
         return Response(status_code=304, headers=headers)
     if response_format == "markdown":
         return Response(
