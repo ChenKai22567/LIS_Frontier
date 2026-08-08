@@ -8,6 +8,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import router
+from app.briefing_api import public_router as briefing_public_router
+from app.briefing_api import router as briefing_router
 from app.config import get_settings
 from app.database import Base, SessionLocal, engine
 from app.logging_config import configure_logging
@@ -39,6 +41,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(router)
+app.include_router(briefing_router)
+app.include_router(briefing_public_router)
 
 if settings.app_env != "production":
     # 静态前端在生产环境与 API 同源，不需要 CORS；仅开发环境允许两个常见本机地址，且

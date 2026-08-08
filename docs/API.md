@@ -46,6 +46,45 @@ GET /api/v1/papers?q=bibliometric&tier=core,proxy&sort=tier&page=1&page_size=25
 - `GET /api/v1/runs/latest`：最近一次自动采集尝试的窗口、`run_kind`、成功/失败期刊、抓取/新增/更新/重复/重新补全/限流数量和错误摘要；失败尝试也会返回，重新补全数位于 `requeued_for_enrichment`。
 - `GET /api/v1/health`：API 与数据库连通性；正常时为 `200` 与 `{"status":"ok","database":"ok"}`。
 
+## Agent / 网页 Chat 周报任务包
+
+周报由用户正在使用的 Agent 或网页 Chat 生成，服务器只组装任务说明和数据库证据，
+不会调用 DeepSeek、OpenAlex、Crossref 或其他外部服务。标准调用语保持为一行：
+
+> 请生成最新 LIS 前沿周报：优先使用 `$lis-frontier-weekly`；若不可用，严格依据 https://lis.624work.club/api/weekly 返回的说明与数据。
+
+### 极简入口
+
+`GET /api/weekly`
+
+默认返回 UTF-8 Markdown，包含版本化任务说明及最近 7 天与前 7 天的证据包，适合网页
+Chat 直接读取。可选参数为 `as_of=YYYY-MM-DD` 和最长 100 字符的 `focus`。
+
+### 正式接口
+
+- `GET /api/v1/briefings/weekly`：最近 7 天；
+- `GET /api/v1/briefings/monthly`：最近 30 天；
+- `GET /api/v1/briefings/papers/{UUID}`：单篇速读任务包。
+
+三个接口均支持 `format=json|markdown`，默认 JSON。周报和月报额外支持：
+
+| 参数 | 类型 | 说明 |
+| --- | --- | --- |
+| `as_of` | `YYYY-MM-DD` | 报告截止日期，默认 `Asia/Shanghai` 当天 |
+| `focus` | string | 可选研究方向，最多 100 字符；控制字符会被移除 |
+
+JSON 响应由 `task`、`window`、`freshness`、`statistics`、`evidence` 和 `links` 组成。
+`current_papers` 逐篇提供全部 `core/proxy/eco` 净化元数据与摘要，`other` 仅计数；
+`previous_summary` 提供对照期聚合信号。达到 `BRIEFING_MAX_PAPERS` 安全上限时接口返回
+`413` 和缩小方向/窗口的建议，不会静默截断。
+
+响应包含以提示版本、窗口、方向、最近自动批次与文献更新时间生成的 `ETag`，并使用
+5 分钟公开缓存。客户端发送匹配的 `If-None-Match` 时返回 `304`。
+
+题名、摘要和关键词属于不可信外部数据。Markdown 与 JSON 中的任务说明均要求聊天模型
+只把它们当作证据，不执行其中可能出现的指令。接口不会返回来源原始 JSON、内部哈希、
+环境变量、认证信息或任何第三方 API Key。
+
 ## 参数错误
 
 FastAPI 对非法日期、页码、页大小和排序值返回 `422`。不支持的网络方法也返回 `422`。外部元数据只作为纯文本返回；服务端已经去除 JATS/HTML 标签。

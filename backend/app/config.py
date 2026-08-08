@@ -65,6 +65,9 @@ class Settings(BaseSettings):
     enrichment_batch_size: int = Field(default=100, ge=10, le=500)
     enrichment_idle_seconds: int = Field(default=300, ge=10, le=3600)
     enrichment_requeue_days: int = Field(default=180, ge=1, le=730)
+    # 周报上下文需要把本期全部相关文献一次性交给用户侧 AI。安全上限不是静默截断器：
+    # 超过阈值时接口会返回明确错误，防止在响应过大时悄悄遗漏论文并生成失真的周报。
+    briefing_max_papers: int = Field(default=500, ge=10, le=2000)
     auto_backfill_on_empty: bool = True
     run_scheduled_ingestion: bool = True
 
@@ -74,6 +77,11 @@ class Settings(BaseSettings):
     profile_path: Path = BACKEND_ROOT / "app" / "config" / "profile.json"
     glossary_path: Path = BACKEND_ROOT / "app" / "config" / "glossary.json"
     network_methods_path: Path = BACKEND_ROOT / "app" / "config" / "network_methods.json"
+    # 完整生成规则由只读接口按需返回；标准调用语和 Skill README 只保留一行入口。
+    briefing_prompt_path: Path = BACKEND_ROOT / "app" / "config" / "briefing_prompt.md"
+    paper_briefing_prompt_path: Path = (
+        BACKEND_ROOT / "app" / "config" / "paper_briefing_prompt.md"
+    )
 
 
 @lru_cache

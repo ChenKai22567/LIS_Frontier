@@ -150,3 +150,141 @@ class HealthResponse(BaseModel):
 
     status: str
     database: str
+
+
+class BriefingCount(BaseModel):
+    """周报证据包中的稳定计数项。"""
+
+    label: str
+    count: int
+
+
+class BriefingTask(BaseModel):
+    """交给用户侧 AI 的版本化任务说明，而不是服务器端模型请求。"""
+
+    kind: str
+    prompt_version: str
+    instructions: str
+    required_sections: list[str] = Field(default_factory=list)
+    next_actions: list[str] = Field(default_factory=list)
+
+
+class BriefingWindow(BaseModel):
+    """本期和紧邻等长对照期的闭区间。"""
+
+    timezone: str
+    current_from: date
+    current_to: date
+    previous_from: date
+    previous_to: date
+
+
+class BriefingFreshness(BaseModel):
+    """自动采集状态及可用于缓存失效的数据版本。"""
+
+    data_version: str
+    last_successful_run_at: UtcDateTime | None = None
+    latest_run_status: str = "unknown"
+    latest_run_at: UtcDateTime | None = None
+    journals_succeeded: int | None = None
+    journals_total: int | None = None
+
+
+class BriefingStatistics(BaseModel):
+    """正文范围、噪声规模与元数据完整度。"""
+
+    all_papers: int
+    relevant_papers: int
+    other_papers: int
+    by_tier: list[BriefingCount] = Field(default_factory=list)
+    abstracts_available: int
+    translations_available: int
+    abstract_coverage: float
+    translation_coverage: float
+    network_methods: list[BriefingCount] = Field(default_factory=list)
+
+
+class BriefingPaper(BaseModel):
+    """供本地 Agent 或网页 Chat 归纳的净化文献证据。"""
+
+    id: str
+    doi: str | None = None
+    title: str
+    title_zh: str = ""
+    abstract: str = ""
+    abstract_zh: str = ""
+    authors: list[str] = Field(default_factory=list)
+    journal_name: str
+    publication_date: date | None = None
+    year: int | None = None
+    paper_type: str
+    canonical_url: str = ""
+    detail_url: str
+    pool: str = ""
+    tier: str
+    relevance_reasons: list[str] = Field(default_factory=list)
+    method_tags: list[str] = Field(default_factory=list)
+    method_tag_status: str = "not-applicable"
+    method_tag_confidence: float = 0.0
+    method_tag_reasons: list[str] = Field(default_factory=list)
+    keywords: list[str] = Field(default_factory=list)
+    citation_count: int = 0
+    primary_source: str = ""
+    abstract_source: str = ""
+    source_names: list[str] = Field(default_factory=list)
+    openalex_id: str = ""
+    semantic_scholar_id: str = ""
+    discovered_at: UtcDateTime
+    updated_at: UtcDateTime
+
+
+class BriefingPreviousSummary(BaseModel):
+    """对照期只提供聚合证据，避免把大量旧摘要塞入聊天上下文。"""
+
+    all_papers: int
+    relevant_papers: int
+    other_papers: int
+    by_tier: list[BriefingCount] = Field(default_factory=list)
+    pools: list[BriefingCount] = Field(default_factory=list)
+    keywords: list[BriefingCount] = Field(default_factory=list)
+    network_methods: list[BriefingCount] = Field(default_factory=list)
+
+
+class BriefingEvidence(BaseModel):
+    """本期逐篇证据和对照期聚合证据。"""
+
+    current_papers: list[BriefingPaper] = Field(default_factory=list)
+    previous_summary: BriefingPreviousSummary
+
+
+class BriefingLinks(BaseModel):
+    """让不同聊天客户端无需猜测后续接口地址。"""
+
+    weekly_markdown: str
+    weekly_json: str
+    monthly_markdown: str
+    focus_template: str
+    paper_brief_template: str
+
+
+class BriefingContext(BaseModel):
+    """周报/月报只读上下文的完整公开契约。"""
+
+    schema_version: str
+    report_kind: str
+    focus: str = ""
+    task: BriefingTask
+    window: BriefingWindow
+    freshness: BriefingFreshness
+    statistics: BriefingStatistics
+    evidence: BriefingEvidence
+    links: BriefingLinks
+
+
+class PaperBriefingContext(BaseModel):
+    """逐篇速读使用的任务说明与单篇完整证据。"""
+
+    schema_version: str
+    task: BriefingTask
+    freshness: BriefingFreshness
+    paper: BriefingPaper

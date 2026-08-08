@@ -29,6 +29,10 @@ dev = [
 [tool.setuptools.packages.find]
 include = ["app*"]
 
+[tool.setuptools.package-data]
+# 生成规则和业务分类配置都属于后端运行时资源；显式打包可保证非 editable 安装也能读取。
+app = ["config/*.json", "config/*.md"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
