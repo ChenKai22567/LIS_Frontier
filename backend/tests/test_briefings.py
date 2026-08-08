@@ -184,12 +184,59 @@ def test_briefing_context_markdown_json_focus_and_paper(tmp_path, monkeypatch) -
             )
             assert cached.status_code == 304
 
-            markdown = client.get("/api/weekly", params={"as_of": "2026-08-08"})
+            # 网页 Chat 的裸请求默认使用 JSON，并与正式版本化接口返回完全相同的证据。
+            alias_json = client.get("/api/weekly", params={"as_of": "2026-08-08"})
+            assert alias_json.status_code == 200
+            assert alias_json.headers["content-type"].startswith("application/json")
+            assert alias_json.json() == payload
+            assert alias_json.headers["etag"] == response.headers["etag"]
+            alias_cached = client.get(
+                "/api/weekly",
+                params={"as_of": "2026-08-08"},
+                headers={"If-None-Match": alias_json.headers["etag"]},
+            )
+            assert alias_cached.status_code == 304
+
+            # 旧客户端可通过查询参数或 Accept 显式取得原 Markdown，且共享独立 ETag。
+            markdown = client.get(
+                "/api/weekly",
+                params={"as_of": "2026-08-08", "format": "markdown"},
+            )
             assert markdown.status_code == 200
             assert markdown.headers["content-type"].startswith("text/markdown")
             assert "# LIS Frontier 周报生成任务包" in markdown.text
             assert "Explainable AI literacy" in markdown.text
             assert "Unrelated materials science record" not in markdown.text
+            assert markdown.headers["etag"] != alias_json.headers["etag"]
+            accept_markdown = client.get(
+                "/api/weekly",
+                params={"as_of": "2026-08-08"},
+                headers={"Accept": "text/markdown"},
+            )
+            assert accept_markdown.text == markdown.text
+            assert accept_markdown.headers["etag"] == markdown.headers["etag"]
+            markdown_cached = client.get(
+                "/api/weekly",
+                params={"as_of": "2026-08-08", "format": "markdown"},
+                headers={"If-None-Match": markdown.headers["etag"]},
+            )
+            assert markdown_cached.status_code == 304
+            explicit_json = client.get(
+                "/api/weekly",
+                params={"as_of": "2026-08-08", "format": "json"},
+                headers={"Accept": "text/markdown"},
+            )
+            assert explicit_json.headers["content-type"].startswith("application/json")
+            assert explicit_json.json() == payload
+            rejected_markdown = client.get(
+                "/api/weekly",
+                params={"as_of": "2026-08-08"},
+                headers={"Accept": "text/markdown;q=0, application/json"},
+            )
+            assert rejected_markdown.headers["content-type"].startswith("application/json")
+            assert client.get(
+                "/api/weekly", params={"format": "html"}
+            ).status_code == 422
 
             focused = client.get(
                 "/api/v1/briefings/weekly",

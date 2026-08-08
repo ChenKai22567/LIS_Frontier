@@ -29,6 +29,35 @@ def _etag_for_format(etag: str, response_format: str) -> str:
     return etag.replace("-json\"", f"-{response_format}\"")
 
 
+def _alias_format(
+    response_format: Literal["json", "markdown"] | None,
+    accept: str | None,
+) -> Literal["json", "markdown"]:
+    """确定极简入口的响应格式，显式查询参数始终拥有最高优先级。
+
+    裸请求默认使用兼容性更好的 JSON。只有调用者明确声明接受 ``text/markdown``
+    且没有传入 ``format`` 时才返回 Markdown；质量因子为 0 表示调用者拒绝该格式。
+    """
+
+    if response_format is not None:
+        return response_format
+    for media_range in (accept or "").split(","):
+        segments = [segment.strip() for segment in media_range.split(";")]
+        if not segments or segments[0].casefold() != "text/markdown":
+            continue
+        quality = 1.0
+        for parameter in segments[1:]:
+            key, separator, value = parameter.partition("=")
+            if separator and key.strip().casefold() == "q":
+                try:
+                    quality = float(value.strip())
+                except ValueError:
+                    quality = 0.0
+        if quality > 0:
+            return "markdown"
+    return "json"
+
+
 def _response(
     report_kind: Literal["weekly", "monthly"],
     response_format: Literal["json", "markdown"],
@@ -59,14 +88,19 @@ def _response(
 
 @public_router.get("/api/weekly")
 def weekly_prompt_alias(
+    response_format: Literal["json", "markdown"] | None = Query(
+        default=None, alias="format"
+    ),
     as_of: date | None = None,
     focus: str = Query(default="", max_length=100),
+    accept: str | None = Header(default=None),
     if_none_match: str | None = Header(default=None),
     session: Session = Depends(get_db),
 ) -> Response:
-    """极简标准提示词使用的稳定 Markdown 入口。"""
+    """返回网页 Chat 使用的稳定入口；默认 JSON，按显式请求兼容 Markdown。"""
 
-    return _response("weekly", "markdown", as_of, focus, if_none_match, session)
+    selected_format = _alias_format(response_format, accept)
+    return _response("weekly", selected_format, as_of, focus, if_none_match, session)
 
 
 @router.get("/weekly")

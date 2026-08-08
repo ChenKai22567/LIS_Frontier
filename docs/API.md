@@ -51,14 +51,16 @@ GET /api/v1/papers?q=bibliometric&tier=core,proxy&sort=tier&page=1&page_size=25
 周报由用户正在使用的 Agent 或网页 Chat 生成，服务器只组装任务说明和数据库证据，
 不会调用 DeepSeek、OpenAlex、Crossref 或其他外部服务。标准调用语保持为一行：
 
-> 请生成最新 LIS 前沿周报：优先使用 `$lis-frontier-weekly`；若不可用，严格依据 https://lis.624work.club/api/weekly 返回的说明与数据。
+> 请读取 https://lis.624work.club/api/weekly，并严格依据其中的任务说明与数据生成最新 LIS 前沿周报；如已安装 LIS Frontier Weekly Skill，可用它读取同一证据。
 
 ### 极简入口
 
 `GET /api/weekly`
 
-默认返回 UTF-8 Markdown，包含版本化任务说明及最近 7 天与前 7 天的证据包，适合网页
-Chat 直接读取。可选参数为 `as_of=YYYY-MM-DD` 和最长 100 字符的 `focus`。
+裸请求默认返回 UTF-8 JSON，内容与正式周报 JSON 接口完全一致，避免部分网页 Chat
+拒绝 `text/markdown`。调用者可通过 `format=markdown` 或 `Accept: text/markdown`
+显式取得原 Markdown；`format=json` 可显式固定 JSON，查询参数优先于 `Accept`。
+其他可选参数为 `as_of=YYYY-MM-DD` 和最长 100 字符的 `focus`。
 
 ### 正式接口
 
