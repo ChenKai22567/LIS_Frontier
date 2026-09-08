@@ -1,4 +1,4 @@
-# 外部数据源适配器测试：通过 HTTP mock 验证 Crossref 请求排序、日期上界与非论文过滤，
+# 外部数据源适配器测试：通过 HTTP mock 验证 Crossref 分页参数约束、日期上界与非论文过滤，
 # 并单独验证 OpenAlex 倒排索引摘要可以按词位无损重建。
 from datetime import date
 
@@ -65,10 +65,10 @@ def test_crossref_filters_future_records_and_paginates() -> None:
     finally:
         # 无论断言前是否异常都关闭 HTTP 客户端，避免连接资源泄漏影响其他测试。
         client.close()
-    # 预期：请求按发表时间倒序，使增量采集优先获得最新记录。
+    # 预期：请求不携带 sort/order（Crossref 禁止日期排序与 cursor 深分页组合，违例整页 400）。
     assert route.called
-    assert route.calls.last.request.url.params["sort"] == "published"
-    assert route.calls.last.request.url.params["order"] == "desc"
+    assert "sort" not in route.calls.last.request.url.params
+    assert "order" not in route.calls.last.request.url.params
     # 预期：未来日期及三类非研究论文条目全部排除，仅保留有效 DOI。
     assert [record["doi"] for record in records] == ["10.1000/valid"]
 

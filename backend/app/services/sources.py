@@ -143,12 +143,12 @@ class CrossrefClient(JsonClient):
         while len(records) < max_results:
             # 最后一页按剩余额度收缩，保证任何情况下返回量不超过单刊安全上限。
             rows = min(self.settings.crossref_page_size, max_results - len(records))
+            # 不得携带 sort/order：Crossref 禁止日期类排序与 cursor 深分页组合，否则整页 400；
+            # 抓取窗口由 filter 限定且分页遍历到结束，完整性不依赖返回顺序。
             params: dict[str, Any] = {
                 "filter": f"from-pub-date:{from_date.isoformat()},until-pub-date:{to_date.isoformat()}",
                 "rows": rows,
                 "cursor": cursor,
-                "sort": "published",
-                "order": "desc",
                 "mailto": self.settings.crossref_mailto,
             }
             payload = self.get(
