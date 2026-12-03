@@ -11,6 +11,7 @@ import {
   XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { useApp } from '@/components/AppProviders';
+import { AccountButton } from '@/components/ReaderProvider';
 import { LanguageToggle } from '@/components/LanguageToggle';
 
 /**
@@ -30,7 +31,7 @@ export function Header() {
   return (
     <header className="sticky top-0 z-40 border-b border-transparent bg-background/88 backdrop-blur-xl supports-[backdrop-filter]:bg-background/78">
       <nav aria-label="Main navigation" className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:h-20 lg:px-8">
-        <Link href="/" className="font-serif text-xl font-semibold tracking-tight text-primary transition-colors hover:text-accent lg:text-2xl">
+        <Link href="/" className="min-w-0 truncate font-serif text-base min-[420px]:text-xl font-semibold tracking-tight text-primary transition-colors hover:text-accent lg:text-2xl">
           {t.brand}
         </Link>
         <div className="hidden items-center gap-1 lg:flex">
@@ -45,12 +46,14 @@ export function Header() {
           <button type="button" onClick={toggleTheme} className="icon-button" title={t.toggleTheme} aria-label={t.toggleTheme}>
             {theme === 'dark' ? <MoonIcon className="h-4 w-4" /> : <SunIcon className="h-4 w-4" />}
           </button>
+          <AccountButton />
         </div>
-        <div className="flex items-center gap-2 lg:hidden">
+        <div className="flex items-center gap-1 sm:gap-2 lg:hidden">
           <LanguageToggle />
           <button type="button" onClick={toggleTheme} className="icon-button" aria-label={t.toggleTheme}>
             {theme === 'dark' ? <MoonIcon className="h-4 w-4" /> : <ComputerDesktopIcon className="h-4 w-4" />}
           </button>
+          <AccountButton />
           <button type="button" onClick={() => setOpen((value) => !value)} className="icon-button" aria-label={t.openMenu} aria-expanded={open}>
             {open ? <XMarkIcon className="h-5 w-5" /> : <Bars3Icon className="h-5 w-5" />}
           </button>

@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { FavoriteButton, useReader } from '@/components/ReaderProvider';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ArrowLeftIcon, ArrowTopRightOnSquareIcon, ClipboardDocumentIcon } from '@heroicons/react/24/outline';
 import { useApp } from '@/components/AppProviders';
 import { fetchPaper } from '@/lib/api';
-import { formatDate, formatDateTime, networkMethodLabel, poolLabel, tierLabel } from '@/lib/labels';
+import { formatCount, formatDate, formatDateTime, jcrVersionLabel, networkMethodLabel, poolLabel, scuSocialTierLabel, tierLabel } from '@/lib/labels';
 import type { PaperDetail } from '@/types/api';
 
 /**
@@ -14,6 +15,8 @@ import type { PaperDetail } from '@/types/api';
  * 页面只渲染纯文本字段，外部元数据即使含 HTML 片段也不会被当作可执行标记注入 DOM。
  */
 export function PaperDetailView() {
+  const { email, revision } = useReader();
+  const [owner, setOwner] = useState<string | null>(null);
   const params = useSearchParams();
   const id = params.get('id') || '';
   const { locale, t } = useApp();
@@ -25,20 +28,20 @@ export function PaperDetailView() {
     // 缺少 id 时直接进入错误态，避免向 `/papers/` 发出没有意义且可能命中列表路由的请求。
     if (!id) { setLoading(false); setError(true); return; }
     const controller = new AbortController();
-    setLoading(true);
     fetchPaper(id, controller.signal)
-      .then(setPaper)
+      .then(value => { if (!controller.signal.aborted) { setPaper(value); setOwner(email); setError(false); } })
       .catch((reason: unknown) => { if ((reason as Error).name !== 'AbortError') setError(true); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     // 切换详情链接或离开页面时取消旧请求，防止迟到响应覆盖当前文献。
     return () => controller.abort();
-  }, [id]);
+  }, [id, email, revision]);
 
-  if (loading) return <DetailSkeleton />;
+  if (loading || (paper && paper.id !== id && !error)) return <DetailSkeleton />;
   if (error || !paper) return <main id="main-content" className="mx-auto max-w-4xl px-4 py-20 text-center"><h1 className="font-serif text-3xl font-semibold">{t.notFound}</h1><Link href="/" className="action-button mt-6"><ArrowLeftIcon className="h-4 w-4" />{t.back}</Link></main>;
 
   // 中文界面优先译题，但译题缺失时无缝回退原题，避免出现空标题。
   const primaryTitle = locale === 'zh' && paper.title_zh ? paper.title_zh : paper.title;
+  const jcrRanks = paper.jcr_ranks ?? [];
   return (
     <main id="main-content" className="mx-auto max-w-4xl px-4 pb-12 pt-12 sm:px-6 sm:pt-16 lg:px-8 lg:pt-20">
       <Link href="/" className="inline-flex items-center gap-2 text-sm font-medium text-neutral-500 transition-colors hover:text-accent"><ArrowLeftIcon className="h-4 w-4" />{t.back}</Link>
@@ -55,8 +58,9 @@ export function PaperDetailView() {
         {primaryTitle !== paper.title && <p className="mt-4 text-lg leading-relaxed text-neutral-500">{paper.title}</p>}
         <p className="mt-5 leading-7 text-neutral-600 dark:text-neutral-500">{paper.authors.join(', ')}</p>
         <p className="mt-1 font-medium text-accent">{paper.journal_name}</p>
-        <div className="mt-6 flex flex-wrap gap-2">
-          {paper.canonical_url && <a href={paper.canonical_url} target="_blank" rel="noreferrer" className="action-button"><ArrowTopRightOnSquareIcon className="h-4 w-4" />{t.original}</a>}
+        <div className="paper-actions mt-6 flex flex-wrap gap-2 [--paper-action-icon-size:1rem]">
+          {paper.canonical_url && <a href={paper.canonical_url} target="_blank" rel="noreferrer" className="action-button"><ArrowTopRightOnSquareIcon />{t.original}</a>}
+          <FavoriteButton id={paper.id} saved={owner === email && paper.is_favorite} onSaved={saved => setPaper({ ...paper, is_favorite: saved })} />
           <span className="action-tag !text-neutral-600 dark:!text-neutral-400">{paper.paper_type}</span>
           {(paper.method_tags || []).map((tag) => <span key={tag} className="action-tag">{networkMethodLabel(tag, locale)}</span>)}
         </div>
@@ -73,9 +77,26 @@ export function PaperDetailView() {
             <Meta label="DOI" value={paper.doi || '—'} />
             <Meta label={t.published} value={formatDate(paper.publication_date, locale)} />
             <Meta label={t.discovered} value={formatDateTime(paper.discovered_at, locale)} />
-            <Meta label={t.citations} value={String(paper.citation_count)} />
+            <Meta label={t.citations} value={formatCount(paper.citation_count)} />
             <Meta label={t.source} value={paper.source_names.join(', ') || paper.primary_source} />
             <Meta label="Abstract source" value={paper.abstract_source || '—'} />
+            {paper.scu_social_tier && <Meta label={t.scuSocialTier} value={scuSocialTierLabel(paper.scu_social_tier, locale)} />}
+            {jcrRanks.length > 0 && (
+              <div className="sm:col-span-2">
+                <dt className="text-xs font-medium text-neutral-500">{t.jcrQuartile}</dt>
+                <dd className="mt-1 max-w-xl">
+                  <ul className="space-y-1">
+                    {jcrRanks.map(({ category, quartile }) => (
+                      <li key={category} className="flex items-baseline justify-between gap-4">
+                        <span className="min-w-0 break-words text-primary">{category}</span>
+                        <span className="tabular shrink-0 font-medium text-primary">{quartile}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {paper.jcr_version && <p className="mt-1.5 text-xs text-neutral-500">{jcrVersionLabel(paper.jcr_version, locale)}</p>}
+                </dd>
+              </div>
+            )}
           </dl>
         </DetailSection>
 

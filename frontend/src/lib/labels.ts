@@ -1,7 +1,9 @@
 import type { Locale } from '@/lib/i18n';
+import type { JcrVersion } from '@/types/api';
 
 /** 站点自动任务使用的业务时区；显示不随访问者设备时区漂移。 */
 const SITE_TIME_ZONE = 'Asia/Shanghai';
+const countFormatter = new Intl.NumberFormat('en-US');
 
 // 后端只传稳定代码，所有面向读者的标签在这里集中双语化。
 const poolLabels: Record<string, [string, string]> = {
@@ -40,6 +42,22 @@ export function tierLabel(value: string, locale: Locale): string {
 export function networkMethodLabel(value: string, locale: Locale): string {
   /** 将受控网络方法代码转换为不可交互的展示标签。 */
   return networkMethodLabels[value]?.[locale === 'zh' ? 0 : 1] || value;
+}
+
+export function formatCount(value: number): string {
+  return countFormatter.format(value);
+}
+
+export function scuSocialTierLabel(value: string, locale: Locale): string {
+  return locale === 'zh' ? `${value} 类` : `Tier ${value}`;
+}
+
+export function jcrVersionLabel(version: JcrVersion, locale: Locale): string {
+  const { data_year: dataYear, edition_year: editionYear, release_month: releaseMonth } = version;
+  if (locale === 'zh') return `JCR ${editionYear} 版 · ${dataYear} 年数据 · ${releaseMonth} 月快照`;
+  const month = new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' })
+    .format(new Date(Date.UTC(editionYear, releaseMonth - 1, 1)));
+  return `JCR ${editionYear} edition · ${dataYear} data · ${month} snapshot`;
 }
 
 export function formatDate(value: string | null, locale: Locale): string {

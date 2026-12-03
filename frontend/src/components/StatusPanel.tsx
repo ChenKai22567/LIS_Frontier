@@ -2,7 +2,7 @@
 
 import { CheckCircleIcon, ClockIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import { useApp } from '@/components/AppProviders';
-import { formatDateTime } from '@/lib/labels';
+import { formatCount, formatDateTime } from '@/lib/labels';
 import type { IngestionRun, Stats } from '@/types/api';
 
 /**
@@ -12,9 +12,9 @@ import type { IngestionRun, Stats } from '@/types/api';
 export function StatusPanel({ run, stats }: { run: IngestionRun | null | undefined; stats: Stats | null }) {
   const { locale, t } = useApp();
   const summary = [
-    { label: t.papers, value: stats ? String(stats.papers) : undefined },
-    { label: t.journals, value: stats ? String(stats.journals) : undefined },
-    { label: t.corePapers, value: stats ? String(stats.core) : undefined },
+    { label: t.papers, value: stats ? formatCount(stats.papers) : undefined },
+    { label: t.journals, value: stats ? formatCount(stats.journals) : undefined },
+    { label: t.corePapers, value: stats ? formatCount(stats.core) : undefined },
     { label: t.updated, value: stats ? formatDateTime(stats.last_updated_at, locale) : undefined, icon: <ClockIcon className="h-4 w-4" /> },
   ];
   return (
@@ -34,10 +34,10 @@ export function StatusPanel({ run, stats }: { run: IngestionRun | null | undefin
           <h3 className="text-xs font-semibold text-primary">{t.successReport}</h3>
           {!run ? <p className="mt-4 text-sm text-neutral-500">{t.noRun}</p> : (
             <div className="mt-4 grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
-              <StatusItem label={t.successfulJournals} value={`${run.journals_succeeded}/${run.journals_total}`} />
-              <StatusItem label={t.failedJournals} value={String(run.journals_failed)} />
-              <StatusItem label={t.added} value={String(run.inserted)} />
-              <StatusItem label={t.rateLimited} value={String(run.rate_limited)} />
+              <StatusItem label={t.successfulJournals} value={`${formatCount(run.journals_succeeded)}/${formatCount(run.journals_total)}`} />
+              <StatusItem label={t.failedJournals} value={formatCount(run.journals_failed)} />
+              <StatusItem label={t.added} value={formatCount(run.inserted)} />
+              <StatusItem label={t.rateLimited} value={formatCount(run.rate_limited)} />
             </div>
           )}
         </div>

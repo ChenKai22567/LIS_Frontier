@@ -1,4 +1,4 @@
-"""组装只读 FastAPI 应用，并管理数据库初始化等进程生命周期动作。"""
+"""组装 FastAPI 应用，并管理数据库初始化等进程生命周期动作。"""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.accounts import router as account_router
 from app.api import router
 from app.briefing_api import public_router as briefing_public_router
 from app.briefing_api import router as briefing_router
@@ -32,7 +33,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-# 生产环境关闭交互式文档，减少不必要的公开攻击面；只读路由本身仍统一挂载在 /api/v1。
+# 生产环境关闭交互式文档。
 app = FastAPI(
     title="LIS Frontier API",
     version="0.1.0",
@@ -40,17 +41,27 @@ app = FastAPI(
     redoc_url=None,
     lifespan=lifespan,
 )
+app.include_router(account_router)
 app.include_router(router)
 app.include_router(briefing_router)
 app.include_router(briefing_public_router)
 
+@app.middleware("http")
+async def private_responses(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith(("/api/v1/auth/", "/api/v1/me/", "/api/v1/papers")):
+        response.headers["Cache-Control"] = "private, no-store"
+        response.headers.add_vary_header("Cookie")
+    return response
+
+
 if settings.app_env != "production":
     # 静态前端在生产环境与 API 同源，不需要 CORS；仅开发环境允许两个常见本机地址，且
-    # 限制为 GET，防止开发配置意外扩大接口能力。
+    # 写请求通过 Origin 与可撤销会话校验。
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
-        allow_credentials=False,
-        allow_methods=["GET"],
+        allow_origins=["http://localhost:3000", "http://127.0.0.1:3000", settings.public_site_url.rstrip("/")],
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["*"],
     )

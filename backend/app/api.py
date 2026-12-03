@@ -6,22 +6,39 @@
 
 from __future__ import annotations
 
+from collections import Counter
+from dataclasses import dataclass
 from datetime import date
+from itertools import groupby
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import String, and_, case, cast, func, or_, select, text
 from sqlalchemy.orm import Session, selectinload
 
+from app.accounts import current_reader
 from app.database import get_db
-from app.models import IngestionRun, Journal, Paper
+from app.models import (
+    Favorite,
+    IngestionRun,
+    Journal,
+    JournalJcrRank,
+    JournalJcrSnapshot,
+    JournalScuRank,
+    Paper,
+    Reader,
+)
 from app.schemas import (
     FacetOption,
     HealthResponse,
+    JcrQuartile,
+    JcrRank,
+    JcrVersion,
     PaperDetail,
     PaperFacets,
     PaperList,
     PaperSummary,
     RunResponse,
+    ScuSocialTier,
     StatsResponse,
 )
 from app.services.normalization import make_bibtex, normalize_text
@@ -30,6 +47,21 @@ router = APIRouter(prefix="/api/v1")
 NETWORK_METHODS = ("social-network-analysis", "complex-network-analysis")
 AUTOMATIC_RUN_KINDS = ("scheduled", "bootstrap")
 SUCCESSFUL_RUN_STATUSES = ("success", "partial")
+JCR_QUARTILES: tuple[JcrQuartile, ...] = ("Q1", "Q2", "Q3", "Q4")
+SCU_SOCIAL_TIERS: tuple[ScuSocialTier, ...] = ("A", "B", "C")
+
+
+@dataclass(frozen=True)
+class _JournalRanking:
+    jcr_ranks: tuple[JcrRank, ...] = ()
+    scu_social_tier: ScuSocialTier | None = None
+
+    @property
+    def jcr_quartiles(self) -> list[JcrQuartile]:
+        return sorted({rank.quartile for rank in self.jcr_ranks})
+
+
+_UNRANKED = _JournalRanking()
 
 
 def _split(value: str | None) -> list[str]:
@@ -37,9 +69,59 @@ def _split(value: str | None) -> list[str]:
     return [part.strip() for part in (value or "").split(",") if part.strip()]
 
 
-def _summary(paper: Paper) -> PaperSummary:
+def _journal_rankings(session: Session) -> tuple[dict[int | None, _JournalRanking], JcrVersion | None]:
+    """一次性读取分区与版次，使本次筛选和展示共享同一快照。"""
+    rows = session.execute(
+        select(
+            Journal.id.label("journal_id"),
+            JournalScuRank.tier,
+            JournalJcrRank.category,
+            JournalJcrRank.quartile,
+            JournalJcrSnapshot.data_year,
+            JournalJcrSnapshot.edition_year,
+            JournalJcrSnapshot.release_month,
+        )
+        .select_from(Journal)
+        .outerjoin(JournalScuRank, JournalScuRank.journal_id == Journal.id)
+        .outerjoin(JournalJcrRank, JournalJcrRank.journal_id == Journal.id)
+        .outerjoin(JournalJcrSnapshot, JournalJcrSnapshot.id == 1)
+        .where(or_(JournalScuRank.tier.is_not(None), JournalJcrRank.quartile.is_not(None)))
+        .order_by(Journal.id, JournalJcrRank.category)
+    )
+    rankings: dict[int | None, _JournalRanking] = {}
+    version = None
+    for journal_id, journal_rows in groupby(rows, key=lambda row: row.journal_id):
+        entries = list(journal_rows)
+        first = entries[0]
+        ranks = tuple(
+            JcrRank(category=row.category, quartile=JCR_QUARTILES[row.quartile - 1])
+            for row in entries
+            if row.quartile is not None
+        )
+        tier: ScuSocialTier | None = first.tier
+        if tier is None and ranks:
+            tier = "B" if min(rank.quartile for rank in ranks) in ("Q1", "Q2") else "C"
+        rankings[journal_id] = _JournalRanking(ranks, tier)
+        if version is None and first.data_year is not None:
+            version = JcrVersion(
+                data_year=first.data_year, edition_year=first.edition_year, release_month=first.release_month
+            )
+    return rankings, version
+
+
+def _summary_updates(paper: Paper, ranking: _JournalRanking) -> dict[str, object]:
+    return {
+        "bibtex": make_bibtex(paper),
+        "jcr_quartiles": ranking.jcr_quartiles,
+        "scu_social_tier": ranking.scu_social_tier,
+    }
+
+
+def _summary(paper: Paper, ranking: _JournalRanking, is_favorite: bool) -> PaperSummary:
     """从 ORM 文献生成列表模型，并按当前规范即时构造 BibTeX。"""
-    return PaperSummary.model_validate(paper).model_copy(update={"bibtex": make_bibtex(paper)})
+    return PaperSummary.model_validate(paper).model_copy(update={
+        **_summary_updates(paper, ranking), "is_favorite": is_favorite,
+    })
 
 
 def _method_tag_clause(value: str):
@@ -81,7 +163,7 @@ def _latest_automatic_run(
     )
 
 
-def _facets(session: Session) -> PaperFacets:
+def _facets(session: Session, rankings: dict[int | None, _JournalRanking]) -> PaperFacets:
     """聚合首页筛选面；计数基于全库，便于用户预判筛选规模。"""
     def options(column: object) -> list[FacetOption]:
         """为普通字符串列生成按数量降序排列的选项。"""
@@ -109,6 +191,21 @@ def _facets(session: Session) -> PaperFacets:
         .group_by(Paper.year)
         .order_by(Paper.year.desc())
     ).all()
+    jcr_counts: Counter[str] = Counter()
+    scu_counts: Counter[str] = Counter()
+    if rankings:
+        # 以期刊 ID 分组计算文献数，每刊对同一分区的多学科记录只汇总一次。
+        journal_counts = session.execute(
+            select(Paper.journal_id, func.count(Paper.id))
+            .where(Paper.journal_id.in_(rankings))
+            .group_by(Paper.journal_id)
+        )
+        for journal_id, count in journal_counts:
+            ranking = rankings[journal_id]
+            for quartile in ranking.jcr_quartiles:
+                jcr_counts[quartile] += count
+            if ranking.scu_social_tier is not None:
+                scu_counts[ranking.scu_social_tier] += count
     return PaperFacets(
         journals=[
             FacetOption(value=str(value), count=count, group=str(pool or ""))
@@ -121,16 +218,22 @@ def _facets(session: Session) -> PaperFacets:
         types=options(Paper.paper_type),
         sources=options(Paper.primary_source),
         network_methods=method_options,
+        jcr_quartiles=[FacetOption(value=value, count=jcr_counts[value]) for value in JCR_QUARTILES],
+        scu_social_tiers=[FacetOption(value=value, count=scu_counts[value]) for value in SCU_SOCIAL_TIERS],
     )
 
 
 @router.get("/papers", response_model=PaperList)
 def list_papers(
+    reader: Reader | None = Depends(current_reader),
+    favorites_only: bool = False,
     q: str = Query(default="", max_length=300),
     date_from: date | None = None,
     date_to: date | None = None,
     journal: str | None = None,
     pool: str | None = None,
+    jcr_quartile: str | None = None,
+    scu_social_tier: str | None = None,
     tier: str | None = None,
     paper_type: str | None = None,
     source: str | None = None,
@@ -151,6 +254,10 @@ def list_papers(
     同维度取并集、跨维度取交集。所有排序都把空发表日期稳定放在最后。
     """
     clauses = []
+    if favorites_only:
+        if reader is None:
+            raise HTTPException(401, "unauthorized")
+        clauses.append(Paper.id.in_(select(Favorite.paper_id).where(Favorite.reader_id == reader.id)))
     normalized_query = normalize_text(q)
     if normalized_query:
         pattern = f"%{normalized_query}%"
@@ -195,6 +302,20 @@ def list_papers(
         translated = or_(func.length(Paper.title_zh) > 0, func.length(Paper.abstract_zh) > 0)
         clauses.append(translated if has_translation else ~translated)
 
+    jcr_values = set(_split(jcr_quartile))
+    scu_values = set(_split(scu_social_tier))
+    if jcr_values.difference(JCR_QUARTILES):
+        raise HTTPException(status_code=422, detail="Unsupported JCR quartile")
+    if scu_values.difference(SCU_SOCIAL_TIERS):
+        raise HTTPException(status_code=422, detail="Unsupported SCU social sciences tier")
+    rankings, _ = _journal_rankings(session)
+    if jcr_values:
+        journal_ids = [journal_id for journal_id, rank in rankings.items() if jcr_values.intersection(rank.jcr_quartiles)]
+        clauses.append(Paper.journal_id.in_(journal_ids))
+    if scu_values:
+        journal_ids = [journal_id for journal_id, rank in rankings.items() if rank.scu_social_tier in scu_values]
+        clauses.append(Paper.journal_id.in_(journal_ids))
+
     where = and_(*clauses) if clauses else True
     total = session.scalar(select(func.count(Paper.id)).where(where)) or 0
     statement = select(Paper).where(where)
@@ -231,26 +352,36 @@ def list_papers(
         )
     statement = statement.offset((page - 1) * page_size).limit(page_size)
     papers = session.scalars(statement).all()
+    saved = set(session.scalars(select(Favorite.paper_id).where(
+        Favorite.reader_id == reader.id, Favorite.paper_id.in_([p.id for p in papers])
+    ))) if reader and papers else set()
     latest_successful_run = _latest_automatic_run(session, successful_only=True)
     return PaperList(
-        items=[_summary(paper) for paper in papers],
+        items=[_summary(paper, rankings.get(paper.journal_id, _UNRANKED), paper.id in saved) for paper in papers],
         total=total,
         page=page,
         page_size=page_size,
-        facets=_facets(session),
+        facets=_facets(session, rankings),
         last_updated_at=latest_successful_run.started_at if latest_successful_run else None,
     )
 
 
 @router.get("/papers/{paper_id}", response_model=PaperDetail)
-def get_paper(paper_id: str, session: Session = Depends(get_db)) -> PaperDetail:
+def get_paper(paper_id: str, reader: Reader | None = Depends(current_reader), session: Session = Depends(get_db)) -> PaperDetail:
     """按稳定 UUID 返回详情；来源记录通过 selectinload 避免延迟查询泄漏。"""
     paper = session.scalar(
         select(Paper).options(selectinload(Paper.source_records)).where(Paper.id == paper_id)
     )
     if paper is None:
         raise HTTPException(status_code=404, detail="Paper not found")
-    return PaperDetail.model_validate(paper).model_copy(update={"bibtex": make_bibtex(paper)})
+    rankings, version = _journal_rankings(session)
+    ranking = rankings.get(paper.journal_id, _UNRANKED)
+    return PaperDetail.model_validate(paper).model_copy(update={
+        **_summary_updates(paper, ranking),
+        "is_favorite": reader is not None and session.get(Favorite, (reader.id, paper.id)) is not None,
+        "jcr_ranks": list(ranking.jcr_ranks),
+        "jcr_version": version if ranking.jcr_ranks else None,
+    })
 
 
 @router.get("/stats", response_model=StatsResponse)

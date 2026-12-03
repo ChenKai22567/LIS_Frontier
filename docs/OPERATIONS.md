@@ -38,6 +38,23 @@ docker compose run --rm enricher python -m app.enricher --drain
 
 相同窗口可以安全重跑：DOI 或无 DOI 指纹命中时更新/判重，不产生第二条文献。手工执行采集也会触发 180 天缺失项扫描；已经处于 `pending/processing` 的记录不会重复排队或重复计数。手工 `--once`、指定日期与 `--backfill` 分别记录为人工/回溯批次，不会覆盖首页显示的最后一次成功自动采集时间。
 
+## 期刊分区
+
+管理员在后端目录中使用项目的 Python 环境运行以下命令。川大表应放在站点的私有数据目录或通过本地路径指定。
+
+```bash
+python -m app.journal_rankings import-scu --csv /path/to/scu-journal-ranks.csv
+python -m app.journal_rankings refresh-jcr
+```
+
+川大社科分区优先使用提供表格的“分区”列。表外期刊取当前版本的最优 JCR 分区，Q1 或 Q2 归 B，Q3 或 Q4 归 C。首次导入或更新期刊池后，重新运行川大表导入命令以匹配新期刊。
+
+SQLite 备份包含分区。通过旧版 JSONL 逻辑归档替换文献库后，重新导入川大表并刷新 JCR。
+
+JCR 更新任务读取 UEFISCDI 公布的 JIF 学科分区。同一版次的修订也会在来源文件更新后重新导入。公站通过 `lis-frontier-jcr-refresh.timer` 每天北京时间 07:15 运行。手动触发时可运行 `sudo systemctl start lis-frontier-jcr-refresh.service`，用 `journalctl -u lis-frontier-jcr-refresh.service` 查看更新结果。校验或下载失败时，网站继续使用最近成功导入的版本。
+
+如果新版丢失过半此前已匹配且仍在采集列表中的期刊，更新会保留旧版。确认新版确实移除了这些分区后，可手动运行 `refresh-jcr --allow-coverage-drop`。
+
 ## 备份策略
 
 `backups/daily` 保留 7 天，`backups/weekly` 保留 28 天。两者都在服务器同一磁盘上，因此只能覆盖误操作、容器故障和局部数据库损坏，不能覆盖整盘损坏。

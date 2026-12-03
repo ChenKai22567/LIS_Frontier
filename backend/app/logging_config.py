@@ -48,6 +48,8 @@ def configure_logging(settings: Settings) -> None:
             settings.openalex_api_key,
             settings.semantic_scholar_api_key,
             settings.deepseek_api_key,
+            settings.smtp_password,
+            settings.auth_code_secret,
         )
     )
     root_logger = logging.getLogger()

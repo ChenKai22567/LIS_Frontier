@@ -7,7 +7,7 @@ SQLite 不会保留 ``DateTime(timezone=True)`` 的时区信息，而本项目�
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
@@ -21,6 +21,19 @@ def _attach_utc(value: object) -> object:
 
 # 复用同一 Annotated 类型，防止不同响应模型遗漏时区修复。
 UtcDateTime = Annotated[datetime, BeforeValidator(_attach_utc)]
+JcrQuartile = Literal["Q1", "Q2", "Q3", "Q4"]
+ScuSocialTier = Literal["A", "B", "C"]
+
+
+class JcrRank(BaseModel):
+    category: str
+    quartile: JcrQuartile
+
+
+class JcrVersion(BaseModel):
+    data_year: int
+    edition_year: int
+    release_month: int
 
 
 class PaperSummary(BaseModel):
@@ -28,6 +41,7 @@ class PaperSummary(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    is_favorite: bool = False
     id: str
     doi: str | None = None
     title: str
@@ -36,6 +50,8 @@ class PaperSummary(BaseModel):
     abstract_zh: str = ""
     authors: list[str] = Field(default_factory=list)
     journal_name: str
+    jcr_quartiles: list[JcrQuartile] = Field(default_factory=list)
+    scu_social_tier: ScuSocialTier | None = None
     publication_date: date | None = None
     year: int | None = None
     paper_type: str
@@ -75,6 +91,8 @@ class PaperDetail(PaperSummary):
     openalex_id: str = ""
     semantic_scholar_id: str = ""
     source_records: list[SourceDetail] = Field(default_factory=list)
+    jcr_ranks: list[JcrRank] = Field(default_factory=list)
+    jcr_version: JcrVersion | None = None
 
 
 class FacetOption(BaseModel):
@@ -95,6 +113,8 @@ class PaperFacets(BaseModel):
     types: list[FacetOption] = Field(default_factory=list)
     sources: list[FacetOption] = Field(default_factory=list)
     network_methods: list[FacetOption] = Field(default_factory=list)
+    jcr_quartiles: list[FacetOption] = Field(default_factory=list)
+    scu_social_tiers: list[FacetOption] = Field(default_factory=list)
 
 
 class PaperList(BaseModel):

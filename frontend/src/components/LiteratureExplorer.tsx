@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import { useApp } from '@/components/AppProviders';
 import { FilterPanel } from '@/components/FilterPanel';
+import { useReader } from '@/components/ReaderProvider';
 import { PaperCard } from '@/components/PaperCard';
 import { QuickFilters } from '@/components/QuickFilters';
 import { StatusPanel } from '@/components/StatusPanel';
@@ -13,10 +14,14 @@ import { dateRange } from '@/lib/dateRanges';
 import type { IngestionRun, PaperListResponse, PaperQuery, Stats } from '@/types/api';
 
 // 首次请求返回前仍需给筛选面板稳定的数据形状，避免各 facet 到处增加可空分支。
-const emptyFacets: PaperListResponse['facets'] = { journals: [], pools: [], years: [], tiers: [], types: [], sources: [], network_methods: [] };
+const emptyFacets: PaperListResponse['facets'] = {
+  journals: [], pools: [], jcr_quartiles: [], scu_social_tiers: [],
+  years: [], tiers: [], types: [], sources: [], network_methods: [],
+};
 // initialQuery 是无日期约束的结构模板；真正的产品默认值由 defaultQuery 叠加“近 7 天”。
 const initialQuery: PaperQuery = {
-  q: '', date_from: '', date_to: '', journal: '', pool: '', tier: '', paper_type: '', source: '',
+  favorites_only: '', q: '', date_from: '', date_to: '', journal: '', pool: '', tier: '', paper_type: '', source: '',
+  jcr_quartile: '', scu_social_tier: '',
   network_method: '', has_abstract: '', has_translation: '', sort: 'tier', page: 1, page_size: 25,
 };
 
@@ -35,6 +40,10 @@ function formatPageNumber(value: number): string {
  * 数据请求均可取消，快速输入或离开页面时旧响应不会覆盖更新后的筛选结果。
  */
 export function LiteratureExplorer() {
+  const { email, ready, revision, refresh } = useReader();
+  const [manualDate, setManualDate] = useState(false);
+  const [owner, setOwner] = useState<string | null>(null);
+  const lastQuery = useRef<PaperQuery | null>(null);
   const { locale, t } = useApp();
   const [query, setQuery] = useState<PaperQuery>(initialQuery);
   const [defaultPageSize, setDefaultPageSize] = useState(25);
@@ -61,6 +70,13 @@ export function LiteratureExplorer() {
         else fromUrl[key as keyof PaperQuery] = value as never;
       }
     });
+    const manual = params.has('date_from') || params.has('date_to') || params.get('date_mode') === 'manual';
+    fromUrl.favorites_only = params.get('favorites_only') === 'true' ? 'true' : '';
+    if (manual || fromUrl.favorites_only) {
+      fromUrl.date_from = params.get('date_from') || '';
+      fromUrl.date_to = params.get('date_to') || '';
+    }
+    setManualDate(manual);
     setDefaultPageSize(responsivePageSize);
     setQuery(fromUrl);
     setInitialized(true);
@@ -77,15 +93,30 @@ export function LiteratureExplorer() {
   }, [initialized, reload]);
 
   useEffect(() => {
-    if (!initialized) return;
+    if (!initialized || !ready) return;
+    if (!email && query.favorites_only) {
+      setData(null);
+      setQuery(current => ({ ...current, favorites_only: '', page: 1, ...(manualDate ? {} : dateRange(7)) }));
+      return;
+    }
     const controller = new AbortController();
     // 220ms 防抖覆盖连续输入和多选连点，减少无意义 API 请求但仍保持即时感。
     const timer = window.setTimeout(() => {
-      setLoading(true);
+      if (lastQuery.current !== query) setLoading(true);
+      lastQuery.current = query;
       setError(false);
       fetchPapers(query, controller.signal)
-        .then(setData)
-        .catch((reason: unknown) => { if ((reason as Error).name !== 'AbortError') setError(true); })
+        .then(value => {
+          if (controller.signal.aborted) return;
+          const lastPage = Math.max(1, Math.ceil(value.total / query.page_size));
+          if (query.favorites_only && query.page > lastPage) {
+            setQuery(current => ({ ...current, page: lastPage }));
+          } else { setData(value); setOwner(email); }
+        })
+        .catch((reason: Error) => {
+          if (reason.message === 'unauthorized') void refresh();
+          else if (!controller.signal.aborted) setError(true);
+        })
         .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     }, 220);
     // 查询串只记录偏离产品默认值的字段，让 URL 保持短小，同时仍能精确复现当前结果。
@@ -93,18 +124,30 @@ export function LiteratureExplorer() {
     const baseline = defaultQuery(defaultPageSize);
     Object.entries(query).forEach(([key, value]) => {
       const defaultValue = baseline[key as keyof PaperQuery];
+      if (key === 'date_from' || key === 'date_to') {
+        if (manualDate && value) params.set(key, String(value));
+        return;
+      }
       if (value !== '' && value !== defaultValue) params.set(key, String(value));
     });
-    window.history.replaceState(null, '', `${window.location.pathname}${params.size ? `?${params}` : ''}`);
+    if (manualDate && !query.date_from && !query.date_to) params.set('date_mode', 'manual');
+    window.history.replaceState(null, '', `${window.location.pathname}${params.size ? `?${params}` : ''}${window.location.hash}`);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [defaultPageSize, initialized, query, reload]);
+  }, [defaultPageSize, initialized, query, reload, email, ready, revision, manualDate, refresh]);
 
   // 除显式翻页外，任何条件变化都回到第一页，防止新结果页数不足时出现假空页。
   const update = useCallback((patch: Partial<PaperQuery>) => {
-    setQuery((current) => ({ ...current, ...patch, page: patch.page ?? 1 }));
-  }, []);
+    const dates = 'date_from' in patch || 'date_to' in patch;
+    if (dates) setManualDate(true);
+    const implicit = 'favorites_only' in patch && !manualDate
+      ? (patch.favorites_only ? { date_from: '', date_to: '' } : dateRange(7)) : {};
+    setQuery((current) => ({ ...current, ...implicit, ...patch, page: patch.page ?? 1 }));
+  }, [manualDate]);
   // 清除高级条件时保留用户正在搜索的关键词，避免“清筛选”意外抹掉主要检索意图。
-  const clear = useCallback(() => setQuery((current) => ({ ...defaultQuery(defaultPageSize), q: current.q })), [defaultPageSize]);
+  const clear = useCallback(() => {
+    setManualDate(false);
+    setQuery((current) => ({ ...defaultQuery(defaultPageSize), q: current.q }));
+  }, [defaultPageSize]);
   // 即使总数为零也保留第 1 页，选择器始终拥有合法值且无需额外空状态分支。
   const totalPages = useMemo(() => Math.max(1, Math.ceil((data?.total || 0) / query.page_size)), [data?.total, query.page_size]);
   const pageOptions = useMemo(
@@ -140,18 +183,21 @@ export function LiteratureExplorer() {
           <FilterPanel open={filterOpen} setOpen={setFilterOpen} query={query} update={update} facets={data?.facets || emptyFacets} clear={clear} />
         </div>
 
-        <QuickFilters query={query} update={update} total={data?.total} grandTotal={stats?.papers} />
+        <QuickFilters query={query} update={update} total={query.favorites_only && owner !== email ? undefined : data?.total} grandTotal={stats?.papers} />
 
         <div className="mt-7 space-y-5 sm:mt-8" aria-live="polite">
           {/* 同一区域依次承载骨架、错误、空结果和列表，aria-live 会把状态变化通知给读屏用户。 */}
-          {loading ? Array.from({ length: 3 }).map((_, index) => <PaperSkeleton key={index} />) : error ? (
+          {loading || (!error && query.favorites_only && (!email || email !== owner)) ? Array.from({ length: 3 }).map((_, index) => <PaperSkeleton key={index} />) : error ? (
             <State title={t.errorTitle} text={t.errorText}><button type="button" onClick={() => setReload((value) => value + 1)} className="action-button mt-4">{t.retry}</button></State>
           ) : !data?.items.length ? (
             <State title={t.emptyTitle} text={t.emptyText} />
-          ) : data.items.map((paper) => <PaperCard key={paper.id} paper={paper} />)}
+          ) : data.items.map((paper) => <PaperCard key={paper.id} paper={owner === email ? paper : { ...paper, is_favorite: false }}
+            onSaved={saved => setData(current => current && ({ ...current, items: current.items.map(
+              item => item.id === paper.id ? { ...item, is_favorite: saved } : item
+            ) }))} />)}
         </div>
 
-        {!loading && !error && data && data.total > 0 && (
+        {!loading && !error && data && data.total > 0 && (!query.favorites_only || owner === email) && (
           /* 两个下拉控件共用 StyledSelect，保证页码、每页数量与筛选下拉具有一致的触达面积。 */
           <nav className="mt-9 grid grid-cols-[minmax(0,1fr)_9rem_minmax(0,1fr)] items-center gap-2 border-t border-neutral-200 pt-5 sm:grid-cols-[auto_minmax(0,10rem)_minmax(0,9rem)_auto]" aria-label="Pagination">
             <button type="button" disabled={query.page <= 1} onClick={() => update({ page: query.page - 1 })} className="action-button order-1 min-h-10 justify-self-start justify-center disabled:cursor-not-allowed disabled:opacity-40">{t.previous}</button>

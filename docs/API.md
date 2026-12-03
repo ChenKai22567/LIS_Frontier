@@ -1,6 +1,13 @@
 # API 参考
 
-v1 API 只允许读取，统一前缀为 `/api/v1`。生产环境由 Caddy 对 API 与静态站点执行同一套 Basic Auth；API 不单独暴露公网端口。
+统一前缀为 `/api/v1`。文献、统计和周报支持匿名读取。读者操作通过同源请求和 HttpOnly 会话 Cookie 完成。
+
+## 读者账号与收藏
+
+- `POST /auth/code` 接收邮箱、用途（`register` 或 `reset`）和界面语言。验证码有效 10 分钟，最多验证 5 次，同一邮箱和用途间隔 60 秒重发。全站每天最多申请发送 300 封。
+- `POST /auth/verify` 校验邮箱、用途和验证码，返回一次性凭据。向 `POST /auth/register` 或 `POST /auth/reset` 提交邮箱、凭据及新密码。注册后自动登录，重置后所有设备重新登录。
+- `POST /auth/login` 用邮箱和密码登录，会话有效 30 天。`GET /auth/me` 返回当前邮箱，游客返回空值。`POST /auth/logout` 退出当前会话。
+- `PUT` 和 `DELETE /me/favorites/{paper_id}` 分别收藏和取消收藏。列表、详情均返回 `is_favorite`。收藏筛选影响匹配总数与分页，期刊等选项数量依旧采用全库统计。
 
 ## 文献列表
 
@@ -8,10 +15,13 @@ v1 API 只允许读取，统一前缀为 `/api/v1`。生产环境由 Caddy 对 A
 
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
+| `favorites_only` | boolean | 登录后设为 `true`，只返回本人的收藏 |
 | `q` | string | 搜索中英文标题、作者、期刊、关键词和摘要，最长 300 字符 |
 | `date_from` / `date_to` | `YYYY-MM-DD` | 发表日期闭区间 |
 | `journal` | string | 期刊名；多个值以逗号分隔，同字段内取并集 |
 | `pool` | string | 期刊池；多个值以逗号分隔，同字段内取并集 |
+| `jcr_quartile` | string | `Q1,Q2,Q3,Q4` 中的一个或多个，期刊的任一学科分区均可命中 |
+| `scu_social_tier` | string | 川大社科分区 `A,B,C` 中的一个或多个 |
 | `tier` | string | `core,proxy,eco,other` 中的一个或多个 |
 | `paper_type` | string | Crossref 文献类型 |
 | `source` | string | 主来源，当前通常为 `crossref` |
@@ -26,7 +36,9 @@ v1 API 只允许读取，统一前缀为 `/api/v1`。生产环境由 Caddy 对 A
 
 响应包含 `items`、`total`、`page`、`page_size`、全部筛选分面以及 `last_updated_at`。`last_updated_at` 表示最近一次成功自动采集的启动时间，不会因异步补全或手工回溯改变；时间戳统一带 UTC 时区。期刊分面额外返回所属池 `group`，年份分面返回真实有文献的年份及数量，供前端联动和年份状态展示。筛选条件与页码由前端同步到 URL，可以复制链接复现结果。
 
-本地 Agent 可使用 [LIS-Frontier-Skill](https://github.com/ChenKai22567/LIS-Frontier-Skill) 顺序读取这些接口。生产环境凭据必须通过 Agent 进程的 `LIS_FRONTIER_USERNAME`、`LIS_FRONTIER_PASSWORD` 环境变量提供，禁止放入 URL 或周报文件。
+两个分区参数均以逗号分隔多选，同字段内取并集，跨字段及与其他条件取交集。每篇文献在结果中只返回一次。`items` 中的 `jcr_quartiles` 为去重后的 JIF 四分位数组，`scu_social_tier` 为有效川大社科分区。表内期刊采用原表分区，表外期刊按最优 JCR 分区换算，Q1 或 Q2 对应 B，Q3 或 Q4 对应 C。缺失时分别返回 `[]` 和 `null`。`facets.jcr_quartiles` 和 `facets.scu_social_tiers` 返回各值的全库文献数。
+
+本地 Agent 可使用 [LIS-Frontier-Skill](https://github.com/ChenKai22567/LIS-Frontier-Skill) 读取公开检索与周报接口。只有在自建实例启用站点 Basic Auth 时，才需要通过 Agent 进程的 `LIS_FRONTIER_USERNAME`、`LIS_FRONTIER_PASSWORD` 环境变量提供访问凭据。
 
 示例：
 
@@ -39,6 +51,8 @@ GET /api/v1/papers?q=bibliometric&tier=core,proxy&sort=tier&page=1&page_size=25
 `GET /api/v1/papers/{id}`
 
 返回规范化文献、双语内容、相关性判定理由、网络方法判定、OpenAlex/Semantic Scholar 标识符、来源记录和生成的 BibTeX。不存在时返回 `404`。
+
+`jcr_ranks` 按学科列出 `category`、`quartile`。有排名的期刊同时返回 `jcr_version`，含 `data_year`、`edition_year`、`release_month`。
 
 ## 状态接口
 
@@ -89,7 +103,7 @@ JSON 响应由 `task`、`window`、`freshness`、`statistics`、`evidence` 和 `
 
 ## 参数错误
 
-FastAPI 对非法日期、页码、页大小和排序值返回 `422`。不支持的网络方法也返回 `422`。外部元数据只作为纯文本返回；服务端已经去除 JATS/HTML 标签。
+FastAPI 对非法日期、页码、页大小和排序值返回 `422`。不支持的网络方法或期刊分区值也返回 `422`。外部元数据只作为纯文本返回；服务端已经去除 JATS/HTML 标签。
 
 ## 性能说明
 

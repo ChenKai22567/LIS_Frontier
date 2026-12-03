@@ -1,0 +1,15 @@
+[Unit]
+Description=LIS Frontier JCR snapshot refresh
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=www
+Group=www
+WorkingDirectory=/www/wwwroot/lis.624work.club/app/backend
+EnvironmentFile=/www/wwwroot/lis.624work.club/app/.env
+ExecStart=/www/wwwroot/lis.624work.club/venv/bin/python -m app.journal_rankings refresh-jcr
+NoNewPrivileges=true
+PrivateTmp=true
+TimeoutStartSec=10min

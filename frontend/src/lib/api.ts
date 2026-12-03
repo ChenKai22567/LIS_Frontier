@@ -17,16 +17,21 @@ const API_BASE = process.env.NODE_ENV === 'production' && configuredApiBase && l
  * 所有只读接口共享请求行为：明确 JSON、禁用浏览器缓存，并透传 AbortSignal。
  * 统一抛出稳定错误码，视图层无需解析可能包含内部实现信息的响应正文。
  */
-async function request<T>(path: string, signal?: AbortSignal): Promise<T> {
+export async function request<T>(path: string, signal?: AbortSignal, method = 'GET', body?: unknown): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
-    headers: { Accept: 'application/json' },
+    method,
+    credentials: 'include',
+    headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
     signal,
     cache: 'no-store',
   });
   if (!response.ok) {
-    // 401 单独标识，方便未来重新启用整站 Basic Auth 时增加登录提示而不改每个调用点。
-    throw new Error(response.status === 401 ? 'unauthorized' : `request_failed_${response.status}`);
+    // 用户操作使用接口错误码选择本地化提示。
+    const detail = (await response.json().catch(() => ({}))).detail;
+    throw new Error(typeof detail === 'string' ? detail : `request_failed_${response.status}`);
   }
+  if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
 

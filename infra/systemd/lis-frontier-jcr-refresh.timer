@@ -1,0 +1,9 @@
+[Unit]
+Description=Check for a new LIS Frontier JCR snapshot every day
+
+[Timer]
+OnCalendar=*-*-* 07:15:00 Asia/Shanghai
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -84,7 +84,7 @@ export function StyledMultiSelect({
         whileTap={{ scale: 0.99 }}
         type="button"
         onClick={() => setOpen((current) => !current)}
-        className="flex min-h-10 w-full items-center justify-between gap-3 rounded-lg border border-neutral-200 bg-background px-3 py-2 text-left text-sm text-neutral-700 transition-all duration-200 hover:border-accent hover:bg-neutral-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 dark:border-[rgba(148,163,184,0.24)] dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
+        className="flex min-h-10 w-full items-center justify-between gap-3 rounded-lg border border-neutral-200 bg-background px-3 py-2 text-left text-sm text-neutral-700 transition-all duration-200 hover:border-accent hover:bg-neutral-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 dark:border-[rgba(148,163,184,0.24)] dark:bg-neutral-800 dark:hover:bg-neutral-200"
         aria-label={ariaLabel}
         aria-expanded={open}
         aria-controls={menuId}
@@ -125,7 +125,7 @@ export function StyledMultiSelect({
               <button
                 type="button"
                 onClick={() => onChange([])}
-                className={`flex w-full items-center gap-3 px-3 py-2 text-left text-sm transition-colors duration-200 hover:bg-neutral-50 dark:hover:bg-neutral-700 ${displayedValues.length === 0 ? 'bg-accent/10 text-accent' : 'text-neutral-700 dark:text-neutral-300'}`}
+                className={`flex w-full items-center gap-3 px-3 py-2 text-left text-sm text-neutral-700 transition-colors duration-200 hover:bg-neutral-50 dark:hover:bg-neutral-200 ${displayedValues.length === 0 ? 'bg-accent/10' : ''}`}
                 role="option"
                 aria-selected={displayedValues.length === 0}
               >
@@ -143,7 +143,7 @@ export function StyledMultiSelect({
                     key={option.value}
                     type="button"
                     onClick={() => toggle(option.value)}
-                    className={`flex w-full items-center gap-3 px-3 py-2 text-left text-sm transition-colors duration-200 hover:bg-neutral-50 dark:hover:bg-neutral-700 ${isMarked ? 'bg-accent/10 text-accent' : 'text-neutral-700 dark:text-neutral-300'}`}
+                    className={`flex w-full items-center gap-3 px-3 py-2 text-left text-sm text-neutral-700 transition-colors duration-200 hover:bg-neutral-50 dark:hover:bg-neutral-200 ${isMarked ? 'bg-accent/10' : ''}`}
                     role="option"
                     aria-selected={isMarked}
                   >
@@ -152,16 +152,16 @@ export function StyledMultiSelect({
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block break-words">{option.label}</span>
-                      {option.description && <span className="mt-0.5 block text-[11px] text-neutral-400">{option.description}</span>}
+                      {option.description && <span className="mt-0.5 block text-[11px] text-neutral-500">{option.description}</span>}
                     </span>
                     {option.meta && <span className="tabular shrink-0 text-xs opacity-70">{option.meta}</span>}
                   </button>
                 );
               })}
-              {filtered.length === 0 && <p className="px-3 py-5 text-center text-xs text-neutral-400">{emptyLabel}</p>}
+              {filtered.length === 0 && <p className="px-3 py-5 text-center text-xs text-neutral-500">{emptyLabel}</p>}
             </div>
             <div className="flex items-center justify-between border-t border-neutral-200 px-3 py-2 dark:border-[rgba(148,163,184,0.18)]">
-              <span className="tabular text-[11px] text-neutral-400">{displayedValues.length ? selectedLabel(displayedValues.length) : allLabel}</span>
+              <span className="tabular text-[11px] text-neutral-500">{displayedValues.length ? selectedLabel(displayedValues.length) : allLabel}</span>
               <button type="button" onClick={() => setOpen(false)} className="text-xs font-semibold text-accent transition-opacity hover:opacity-70">{doneLabel}</button>
             </div>
           </motion.div>

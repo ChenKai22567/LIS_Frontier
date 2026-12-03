@@ -6,6 +6,7 @@ import '@fontsource/noto-sans-sc/600.css';
 import '@fontsource/noto-serif-sc/600.css';
 import '@fontsource/noto-serif-sc/700.css';
 import './globals.css';
+import { ReaderProvider } from '@/components/ReaderProvider';
 import { AppProviders } from '@/components/AppProviders';
 import { Footer } from '@/components/Footer';
 import { Header } from '@/components/Header';
@@ -29,12 +30,12 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="zh-CN" suppressHydrationWarning>
       <body>
-        <AppProviders>
+        <AppProviders><ReaderProvider>
           <a href="#main-content" className="skip-link">跳到主要内容</a>
           <Header />
           {children}
           <Footer />
-        </AppProviders>
+        </ReaderProvider></AppProviders>
       </body>
     </html>
   );

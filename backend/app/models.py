@@ -12,6 +12,7 @@ from datetime import UTC, date, datetime
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
@@ -34,6 +35,45 @@ def uuid_string() -> str:
     return str(uuid.uuid4())
 
 
+class Reader(Base):
+    __tablename__ = "readers"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_string)
+    email: Mapped[str] = mapped_column(String(320), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+
+
+class ReaderSession(Base):
+    __tablename__ = "reader_sessions"
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    reader_id: Mapped[str] = mapped_column(ForeignKey("readers.id", ondelete="CASCADE"), index=True)
+    expires: Mapped[int] = mapped_column(index=True)
+
+
+class EmailChallenge(Base):
+    __tablename__ = "email_challenges"
+    email: Mapped[str] = mapped_column(String(320), primary_key=True)
+    purpose: Mapped[str] = mapped_column(String(12), primary_key=True)
+    digest: Mapped[str] = mapped_column(String(64))
+    sent: Mapped[int]
+    expires: Mapped[int] = mapped_column(index=True)
+    attempts: Mapped[int]
+    grant_hash: Mapped[str | None] = mapped_column(String(64))
+
+
+class AuthRate(Base):
+    __tablename__ = "auth_rates"
+    bucket: Mapped[str] = mapped_column(String(100), primary_key=True)
+    expires: Mapped[int] = mapped_column(index=True)
+    count: Mapped[int]
+
+
+class Favorite(Base):
+    __tablename__ = "reader_favorites"
+    reader_id: Mapped[str] = mapped_column(ForeignKey("readers.id", ondelete="CASCADE"), primary_key=True)
+    # A literature import can replace a paper inside one transaction while retaining its UUID.
+    paper_id: Mapped[str] = mapped_column(ForeignKey("papers.id", deferrable=True, initially="DEFERRED"), primary_key=True)
+
+
 class Journal(Base):
     """受监控期刊及其分类池配置。"""
 
@@ -50,6 +90,46 @@ class Journal(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
     papers: Mapped[list[Paper]] = relationship(back_populates="journal")
+
+
+class JournalJcrRank(Base):
+    """期刊在当前 JCR 快照中的学科与 JIF 四分位。"""
+
+    __tablename__ = "journal_jcr_ranks"
+    __table_args__ = (CheckConstraint("quartile BETWEEN 1 AND 4", name="ck_journal_jcr_quartile"),)
+
+    journal_id: Mapped[int] = mapped_column(ForeignKey("journals.id", ondelete="CASCADE"), primary_key=True)
+    category: Mapped[str] = mapped_column(String(255), primary_key=True)
+    quartile: Mapped[int] = mapped_column(Integer)
+
+
+class JournalScuRank(Base):
+    """川大社科期刊分区表中的匹配记录。"""
+
+    __tablename__ = "journal_scu_ranks"
+    __table_args__ = (CheckConstraint("tier IN ('A', 'B', 'C')", name="ck_journal_scu_tier"),)
+
+    journal_id: Mapped[int] = mapped_column(ForeignKey("journals.id", ondelete="CASCADE"), primary_key=True)
+    tier: Mapped[str] = mapped_column(String(1))
+
+
+class JournalJcrSnapshot(Base):
+    """最近一次成功导入的 JCR 版本及其内部来源记录。"""
+
+    __tablename__ = "journal_jcr_snapshot"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_journal_jcr_snapshot_singleton"),
+        CheckConstraint("data_year = edition_year - 1", name="ck_journal_jcr_snapshot_year"),
+        CheckConstraint("release_month BETWEEN 1 AND 12", name="ck_journal_jcr_snapshot_month"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, default=1)
+    data_year: Mapped[int]
+    edition_year: Mapped[int]
+    release_month: Mapped[int]
+    source_url: Mapped[str] = mapped_column(Text)
+    sha256: Mapped[str] = mapped_column(String(64))
+    imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class Paper(Base):
@@ -69,7 +149,7 @@ class Paper(Base):
     abstract: Mapped[str] = mapped_column(Text, default="")
     abstract_zh: Mapped[str] = mapped_column(Text, default="")
     authors: Mapped[list[str]] = mapped_column(JSON, default=list)
-    journal_id: Mapped[int | None] = mapped_column(ForeignKey("journals.id"), nullable=True)
+    journal_id: Mapped[int | None] = mapped_column(ForeignKey("journals.id"), index=True, nullable=True)
     journal_name: Mapped[str] = mapped_column(String(255), index=True)
     publication_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
     year: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)

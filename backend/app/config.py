@@ -43,6 +43,14 @@ class Settings(BaseSettings):
     public_site_url: str = "http://localhost:3000"
 
     # 外部服务凭据仅保存于 Settings 实例；日志模块会把这些值注册为脱敏目标。
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_starttls: bool = True
+    smtp_user: str = ""
+    smtp_password: str = ""
+    mail_from: str = ""
+    auth_code_secret: str = ""
+
     crossref_mailto: str = ""
     openalex_api_key: str = ""
     semantic_scholar_api_key: str = ""

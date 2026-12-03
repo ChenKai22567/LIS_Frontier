@@ -33,14 +33,14 @@ export function LanguageToggle() {
         type="button"
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => setIsOpen((value) => !value)}
-        className="flex h-10 items-center justify-center gap-1 rounded-lg border border-neutral-200 bg-background px-2 text-neutral-600 transition-all duration-200 hover:bg-neutral-50 hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 dark:border-[rgba(148,163,184,0.24)] dark:bg-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-700 dark:hover:text-white"
+        className="header-control"
         title={currentLabel}
         aria-label={currentLabel}
         aria-expanded={isOpen}
       >
-        <LanguageIcon className="h-4 w-4" />
-        <span className="text-xs font-medium">{currentLabel}</span>
-        <ChevronDownIcon className="h-3.5 w-3.5" />
+        <LanguageIcon className="hidden h-4 w-4 min-[375px]:block" />
+        <span className="header-control-label">{currentLabel}</span>
+        <ChevronDownIcon className="hidden h-3.5 w-3.5 min-[420px]:block" />
       </motion.button>
 
       <AnimatePresence>

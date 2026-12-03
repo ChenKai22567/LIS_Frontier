@@ -8,6 +8,7 @@
  */
 
 import { useState } from 'react';
+import { FavoriteButton } from '@/components/ReaderProvider';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -19,10 +20,10 @@ import {
 } from '@heroicons/react/24/outline';
 import { useApp } from '@/components/AppProviders';
 import { ExpandableAbstract } from '@/components/ExpandableAbstract';
-import { formatDate, networkMethodLabel, poolLabel, tierLabel } from '@/lib/labels';
+import { formatCount, formatDate, networkMethodLabel, poolLabel, scuSocialTierLabel, tierLabel } from '@/lib/labels';
 import type { Paper } from '@/types/api';
 
-export function PaperCard({ paper }: { paper: Paper }) {
+export function PaperCard({ paper, onSaved }: { paper: Paper; onSaved: (saved: boolean) => void }) {
   /** BibTeX 是唯一保留的卡片内扩展面板；摘要由行内组件独立管理。 */
   const { locale, t } = useApp();
   const [bibtexExpanded, setBibtexExpanded] = useState(false);
@@ -31,6 +32,24 @@ export function PaperCard({ paper }: { paper: Paper }) {
   const primaryTitle = translatedTitle || paper.title;
   const secondaryTitle = translatedTitle ? paper.title : '';
   const abstract = locale === 'zh' ? (paper.abstract_zh || paper.abstract) : paper.abstract;
+  const jcrSummary = paper.jcr_quartiles?.join('·');
+  const scuTier = paper.scu_social_tier ? scuSocialTierLabel(paper.scu_social_tier, locale) : '';
+  const hasRanks = Boolean(jcrSummary || scuTier);
+  const publicationMeta = (
+    <span className="whitespace-nowrap">
+      <span className="mr-2 text-neutral-400">·</span>
+      <time className="tabular text-neutral-500" dateTime={paper.publication_date || undefined}>
+        {formatDate(paper.publication_date, locale)}
+      </time>
+    </span>
+  );
+  const citationMeta = paper.citation_count > 0 ? (
+    <span className="whitespace-nowrap">
+      <span className="mr-2 text-neutral-400">·</span>
+      <span className="tabular text-neutral-500">{t.citations} {formatCount(paper.citation_count)}</span>
+    </span>
+  ) : null;
+  const trailingMeta = citationMeta ?? publicationMeta;
 
   const copyBibtex = async () => {
     // 复制状态短暂保留，既反馈成功又避免永久占用按钮语义。
@@ -62,12 +81,34 @@ export function PaperCard({ paper }: { paper: Paper }) {
       <p className="mt-2 text-sm leading-relaxed text-neutral-600 dark:text-neutral-500">
         {paper.authors.length ? paper.authors.join(', ') : '—'}
       </p>
-      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-        <span className="font-medium text-accent">{paper.journal_name}</span>
-        <span className="text-neutral-400">·</span>
-        <span className="tabular text-neutral-500">{formatDate(paper.publication_date, locale)}</span>
-        {paper.citation_count > 0 && (
-          <><span className="text-neutral-400">·</span><span className="tabular text-neutral-500">{t.citations} {paper.citation_count}</span></>
+      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm leading-5 sm:flex-nowrap sm:items-start sm:gap-x-3">
+        <div className="contents sm:flex sm:min-w-0 sm:flex-wrap sm:items-baseline sm:gap-x-2 sm:gap-y-1">
+          <span className="min-w-0 break-words font-medium text-accent">{paper.journal_name}</span>
+          {citationMeta && publicationMeta}
+          <span className={hasRanks ? 'hidden sm:contents' : 'contents'}>{trailingMeta}</span>
+        </div>
+        {hasRanks && (
+          <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 sm:ml-auto sm:min-h-5 sm:shrink-0">
+            <span className="contents sm:hidden">{trailingMeta}</span>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {jcrSummary && (
+                <span className="tag paper-rank-tag">
+                  <span>JCR</span>{' '}
+                  <span className="font-semibold text-accent">{jcrSummary}</span>
+                </span>
+              )}
+              {scuTier && (
+                <span className="tag paper-rank-tag" title={`${t.scuSocialShort} ${scuTier}`}>
+                  <span className="sm:hidden">{locale === 'zh' ? '川大' : 'SCU'}</span>
+                  <span className="hidden sm:inline">{t.scuSocialShort}</span>{' '}
+                  <span className="font-semibold text-accent">
+                    <span className="sm:hidden">{locale === 'zh' ? `${paper.scu_social_tier}类` : scuTier}</span>
+                    <span className="hidden sm:inline">{scuTier}</span>
+                  </span>
+                </span>
+              )}
+            </div>
+          </div>
         )}
       </div>
 
@@ -86,20 +127,21 @@ export function PaperCard({ paper }: { paper: Paper }) {
         </div>
       )}
 
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="paper-actions mt-4 flex flex-wrap gap-2">
         {paper.canonical_url && (
           <a href={paper.canonical_url} target="_blank" rel="noreferrer" className="action-button">
-            <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5" />{t.original}
+            <ArrowTopRightOnSquareIcon />{t.original}
           </a>
         )}
         {paper.bibtex && (
           <button type="button" onClick={() => setBibtexExpanded((value) => !value)} className="action-button" aria-expanded={bibtexExpanded}>
-            <BookOpenIcon className="h-3.5 w-3.5" />{t.bibtex}
+            <BookOpenIcon />{t.bibtex}
           </button>
         )}
         <Link href={`/paper?id=${encodeURIComponent(paper.id)}`} className="action-button">
-          <CircleStackIcon className="h-3.5 w-3.5" />{t.details}
+          <CircleStackIcon />{t.details}
         </Link>
+        <FavoriteButton id={paper.id} saved={paper.is_favorite} onSaved={onSaved} />
         {(paper.method_tags || []).map((tag) => <span key={tag} className="action-tag">{networkMethodLabel(tag, locale)}</span>)}
       </div>
 

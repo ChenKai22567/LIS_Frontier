@@ -26,3 +26,4 @@ transfer/*
 infra/users.caddy
 .DS_Store
 Thumbs.db
+.preview/
