@@ -3,7 +3,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select, update
+from sqlalchemy import create_engine, event, select, update
 from sqlalchemy.orm import Session
 
 from app import accounts, reader_mail
@@ -47,6 +47,11 @@ def readers(tmp_path, monkeypatch):
             ]
         )
         db.commit()
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def require_sqlite_326(_connection, _cursor, statement, *_context):
+        # Production SQLite predates RETURNING, even when the test runtime supports it.
+        assert " RETURNING " not in " ".join(statement.upper().split())
 
     def get_session():
         with Session(engine, expire_on_commit=False) as db:
@@ -227,3 +232,14 @@ def test_verification_lifetime_and_attempt_limit(readers):
         db.execute(update(EmailChallenge).values(attempts=5, expires=1))
         db.commit()
     assert alice.post("/api/v1/auth/verify", json={**body, "code": first}).status_code == 400
+
+
+def test_verification_can_succeed_on_last_attempt(readers):
+    alice, _, mail, _ = readers
+    body = {"email": "reader@example.com", "purpose": "register"}
+    assert alice.post("/api/v1/auth/code", json=body).status_code == 202
+    code = mail[body["email"], "register"]
+    wrong = str((int(code) + 1) % 1000000).zfill(6)
+    for _ in range(4):
+        assert alice.post("/api/v1/auth/verify", json={**body, "code": wrong}).status_code == 400
+    assert alice.post("/api/v1/auth/verify", json={**body, "code": code}).status_code == 200

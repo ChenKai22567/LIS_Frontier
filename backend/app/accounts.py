@@ -150,20 +150,26 @@ def request_code(body: CodeRequest, request: Request, db: Session = Depends(get_
 
 @router.post("/auth/verify")
 def verify(body: Verification, db: Session = Depends(get_db)):
-    scope = (
+    identity = (
         EmailChallenge.email == body.key,
         EmailChallenge.purpose == body.purpose,
-        EmailChallenge.expires > int(time.time()),
-        EmailChallenge.attempts > 0,
-        EmailChallenge.grant_hash.is_(None),
     )
     attempted = db.execute(
         update(EmailChallenge)
-        .where(*scope)
+        .where(
+            *identity,
+            EmailChallenge.expires > int(time.time()),
+            EmailChallenge.attempts > 0,
+            EmailChallenge.grant_hash.is_(None),
+        )
         .values(attempts=EmailChallenge.attempts - 1)
-        .returning(EmailChallenge.digest)
     )
-    expected = attempted.scalar_one_or_none()
+    # The UPDATE reserves the attempt and holds the write lock until commit.
+    expected = (
+        db.scalar(select(EmailChallenge.digest).where(*identity))
+        if attempted.rowcount == 1
+        else None
+    )
     if expected is None or not hmac.compare_digest(
         expected, code_digest(body.key, body.purpose, body.code)
     ):
@@ -172,10 +178,7 @@ def verify(body: Verification, db: Session = Depends(get_db)):
     grant = secrets.token_urlsafe(32)
     db.execute(
         update(EmailChallenge)
-        .where(
-            EmailChallenge.email == body.key,
-            EmailChallenge.purpose == body.purpose,
-        )
+        .where(*identity)
         .values(grant_hash=digest(grant), expires=int(time.time()) + 600)
     )
     db.commit()
@@ -234,12 +237,12 @@ def register(body: Completion, request: Request, response: Response, db: Session
 @router.post("/auth/reset", status_code=204)
 def reset(body: Completion, db: Session = Depends(get_db)):
     consume(db, body, "reset")
-    reader_id = db.scalar(
+    db.execute(
         update(Reader)
         .where(Reader.email == body.key)
         .values(password_hash=passwords.hash(body.password))
-        .returning(Reader.id)
     )
+    reader_id = db.scalar(select(Reader.id).where(Reader.email == body.key))
     db.execute(delete(ReaderSession).where(ReaderSession.reader_id == reader_id))
     db.commit()
 
