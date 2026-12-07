@@ -49,6 +49,7 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     mail_from: str = ""
+    mail_daily_limit: int = Field(default=100, ge=1)
     auth_code_secret: str = ""
 
     crossref_mailto: str = ""

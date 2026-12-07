@@ -4,7 +4,7 @@
 
 ## 读者账号与收藏
 
-- `POST /auth/code` 接收邮箱、用途（`register` 或 `reset`）和界面语言。验证码有效 10 分钟，最多验证 5 次，同一邮箱和用途间隔 60 秒重发。全站每天最多申请发送 300 封。
+- `POST /auth/code` 接收邮箱、用途（`register` 或 `reset`）和界面语言。验证码有效 10 分钟，最多验证 5 次，同一邮箱和用途间隔 60 秒重发。`MAIL_DAILY_LIMIT` 控制全站发送尝试次数，默认每个 UTC 日最多 100 次。
 - `POST /auth/verify` 校验邮箱、用途和验证码，返回一次性凭据。向 `POST /auth/register` 或 `POST /auth/reset` 提交邮箱、凭据及新密码。注册后自动登录，重置后所有设备重新登录。
 - `POST /auth/login` 用邮箱和密码登录，会话有效 30 天。`GET /auth/me` 返回当前邮箱，游客返回空值。`POST /auth/logout` 退出当前会话。
 - `PUT` 和 `DELETE /me/favorites/{paper_id}` 分别收藏和取消收藏。列表、详情均返回 `is_favorite`。收藏筛选影响匹配总数与分页，期刊等选项数量依旧采用全库统计。

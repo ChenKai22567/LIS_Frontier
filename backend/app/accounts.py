@@ -131,7 +131,7 @@ def request_code(body: CodeRequest, request: Request, db: Session = Depends(get_
         # Identical public response whether the address exists or recently received a code.
         db.commit()
         return
-    rate(db, "mail-day", "shared", 86400, 300)
+    rate(db, "mail-day", "shared", 86400, get_settings().mail_daily_limit)
     db.commit()
     try:
         send_code(str(body.email), body.purpose, code, body.locale)

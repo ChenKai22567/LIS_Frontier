@@ -19,7 +19,7 @@ LIS Frontier 是面向图书情报学及相邻研究方向的文献追踪站。�
 | 前端 | Next.js 15.5、React 19、TypeScript、Tailwind CSS 4。Node.js 22 或更高版本，使用 `npm ci` 安装依赖 |
 | 后端 | Python 3.12 或更高版本，FastAPI、Uvicorn、SQLAlchemy 2、Alembic |
 | 数据库 | 本地预览和公站使用 SQLite。Docker Compose 方案使用 PostgreSQL 16 |
-| 部署与邮件 | 公站以宝塔 Nginx 提供静态前端和 API 反向代理，systemd 常驻运行。事务邮件通过 Brevo SMTP，Windows 本地预览默认使用 Mailpit |
+| 部署与邮件 | 公站以宝塔 Nginx 提供静态前端和 API 反向代理，systemd 常驻运行。事务邮件接入 Resend SMTP，Windows 本地预览默认使用 Mailpit |
 
 ## 目录结构
 
@@ -48,13 +48,14 @@ docker-compose.yml  PostgreSQL 与 Caddy 部署方案
 | `APP_ENV`、`APP_TIMEZONE`、`DATABASE_URL` | 运行环境、采集时区和数据库连接。SQLite 生产部署使用绝对路径，定时采集默认按 `Asia/Shanghai` 运行 |
 | `PUBLIC_SITE_URL` | 浏览器访问本站的完整源，生产使用实际 HTTPS 地址。账号和收藏写入会验证请求来源 |
 | `AUTH_CODE_SECRET` | 验证码签名密钥，使用独立、持久的随机值，至少 32 个字符。Windows 预览脚本自动生成本地值 |
-| `SMTP_HOST`、`SMTP_PORT`、`SMTP_STARTTLS`、`SMTP_USER`、`SMTP_PASSWORD`、`MAIL_FROM` | 注册和找回密码的发信服务。Brevo 使用 `smtp-relay.brevo.com`、`587`、STARTTLS、SMTP 登录名及 SMTP 密钥，`MAIL_FROM` 填已验证发件地址 |
+| `SMTP_HOST`、`SMTP_PORT`、`SMTP_STARTTLS`、`SMTP_USER`、`SMTP_PASSWORD`、`MAIL_FROM` | 注册和找回密码的发信服务。Resend 使用 `smtp.resend.com`、`587`、STARTTLS，用户名为 `resend`。密码使用绑定到已验证发信域的 Sending access API 密钥，发件地址必须属于该域 |
+| `MAIL_DAILY_LIMIT` | 全站验证码发送尝试上限，按 UTC 日期统计，默认每天 100 封。Resend 另有账号用量限制 |
 | `CROSSREF_MAILTO`、`OPENALEX_API_KEY`、`SEMANTIC_SCHOLAR_API_KEY` | Crossref 联系邮箱和补全服务凭据。Semantic Scholar 可选 |
 | `DEEPSEEK_BASE_URL`、`DEEPSEEK_API_KEY`、`DEEPSEEK_MODEL`、`OLLAMA_BASE_URL`、`OLLAMA_MODEL` | 网络方法判定与翻译的模型服务配置。按实际启用的服务填写 |
 | `AUTO_BACKFILL_ON_EMPTY`、`INITIAL_BACKFILL_DAYS`、`RUN_SCHEDULED_INGESTION`、`INGESTION_OVERLAP_DAYS` | 控制首次回溯和日常采集。默认回溯约两年，日常窗口 14 天 |
 | `NEXT_PUBLIC_API_BASE_URL` | 前端开发分端口时指定 API 地址。正式静态构建使用同源 `/api/v1`，变量内只放公开地址 |
 
-真实验证码投递要求 SMTP 服务可用且发件域或发件地址已验证。密钥、真实 `.env`、账号数据库和备份应留在受控环境。[Brevo SMTP 配置](https://help.brevo.com/hc/en-us/articles/7924908994450-Send-transactional-emails-using-Brevo-SMTP)
+向任意读者投递验证码前，需在 Resend 验证发信域，配置该域的发送密钥。真实 `.env`、账号数据库和备份应留在受控环境。[Resend 发信域](https://resend.com/docs/add-a-domain) · [Resend SMTP 配置](https://resend.com/docs/send-with-smtp)
 
 ## 启动方式
 
@@ -66,7 +67,7 @@ docker-compose.yml  PostgreSQL 与 Caddy 部署方案
 powershell -NoProfile -File .\scripts\start-preview.ps1
 ```
 
-打开[本地文献库](http://127.0.0.1:18100/)和 [Mailpit 收件箱](http://127.0.0.1:18025/)即可测试注册和收藏。前端修改后用 `-Build` 重新构建。更新后端或迁移时，先运行 `scripts/stop-preview.ps1`，再运行启动脚本。测试真实发信时先配置 SMTP，停止已有预览后用 `-Brevo` 启动。
+打开[本地文献库](http://127.0.0.1:18100/)和 [Mailpit 收件箱](http://127.0.0.1:18025/)即可测试注册和收藏。前端修改后用 `-Build` 重新构建。更新后端或迁移时，先运行 `scripts/stop-preview.ps1`，再运行启动脚本。测试真实发信时先在本地 `.env` 配置 `SMTP_PASSWORD` 和 `MAIL_FROM`，停止已有预览后用 `-Resend` 启动。
 
 ### 分端口开发
 

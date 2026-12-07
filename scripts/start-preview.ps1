@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$Build, [switch]$Brevo)
+param([switch]$Build, [switch]$Resend)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -27,7 +27,7 @@ if ($Build -or !(Test-Path (Join-Path $front 'out/index.html'))) {
         if ($LASTEXITCODE) { throw 'Frontend build failed' }
     } finally { Pop-Location }
 }
-if (!$Brevo -and !(Test-Path $inbox)) {
+if (!$Resend -and !(Test-Path $inbox)) {
     $zip = Join-Path $state 'mailpit.zip'
     curl.exe -fLsS --retry 3 'https://github.com/axllent/mailpit/releases/download/v1.34.1/mailpit-windows-amd64.zip' -o $zip
     if ($LASTEXITCODE -or (Get-FileHash $zip).Hash -ne '6A562CB4D37D5806FA024E0614DE7513E0B132934D47BD9B249BED1FF31ECED3') { throw 'Mailpit download verification failed' }
@@ -40,9 +40,9 @@ if ($apiListener) {
         $response = Invoke-WebRequest -UseBasicParsing "$site/preview-status"
         $preview = [Text.Encoding]::UTF8.GetString($response.RawContentStream.ToArray()) | ConvertFrom-Json
     } catch { $preview = $null }
-    if ($preview.project -eq $root -and $preview.mail -eq $(if ($Brevo) { 'smtp' } else { 'mailpit' })) {
+    if ($preview.project -eq $root -and $preview.mail -eq $(if ($Resend) { 'smtp' } else { 'mailpit' })) {
         Write-Output "LIS Frontier  $site"
-        if (!$Brevo) { Write-Output 'Mailpit       http://127.0.0.1:18025' }
+        if (!$Resend) { Write-Output 'Mailpit       http://127.0.0.1:18025' }
         return
     }
     throw 'Port 18100 is in use. Stop the existing preview before changing mail settings.'
@@ -59,7 +59,7 @@ $env:APP_ENV = 'development'
 $secret = Join-Path $state 'code.key'
 if (!(Test-Path $secret)) { & $python -c 'import secrets; print(secrets.token_urlsafe(48))' | Set-Content -Encoding ascii $secret }
 $env:AUTH_CODE_SECRET = (Get-Content -Raw -LiteralPath $secret).Trim()
-if (!$Brevo) {
+if (!$Resend) {
     $env:SMTP_HOST = '127.0.0.1'
     $env:SMTP_PORT = '11025'
     $env:SMTP_STARTTLS = 'false'
@@ -67,8 +67,12 @@ if (!$Brevo) {
     $env:SMTP_PASSWORD = ''
     $env:MAIL_FROM = 'LIS Frontier <preview@localhost>'
 } else {
-    & $python -c 'from app.config import get_settings; s=get_settings(); assert s.smtp_host and s.smtp_user and s.smtp_password and s.mail_from and s.smtp_starttls'
-    if ($LASTEXITCODE) { throw 'Configure Brevo SMTP in .env before starting with -Brevo' }
+    $env:SMTP_HOST = 'smtp.resend.com'
+    $env:SMTP_PORT = '587'
+    $env:SMTP_STARTTLS = 'true'
+    $env:SMTP_USER = 'resend'
+    & $python -c 'from app.config import get_settings; s=get_settings(); assert s.smtp_password and s.mail_from'
+    if ($LASTEXITCODE) { throw 'Set SMTP_PASSWORD and MAIL_FROM in .env before starting with -Resend' }
 }
 Push-Location $backend
 try {
@@ -76,7 +80,7 @@ try {
     if ($LASTEXITCODE) { throw 'Database migration failed' }
 } finally { Pop-Location }
 
-if (!$Brevo) {
+if (!$Resend) {
     $listeners = @(Get-NetTCPConnection -State Listen -LocalPort 11025,18025 -ErrorAction SilentlyContinue)
     if ($listeners.Count) {
         $other = @($listeners | Where-Object { (Get-Process -Id $_.OwningProcess).Path -ne $inbox -or $_.LocalAddress -ne '127.0.0.1' })
@@ -94,7 +98,7 @@ foreach ($attempt in 1..30) {
     try {
         if ((Invoke-RestMethod "$site/api/v1/health").status -eq 'ok') {
             Write-Output "LIS Frontier  $site"
-            if (!$Brevo) { Write-Output 'Mailpit       http://127.0.0.1:18025' }
+            if (!$Resend) { Write-Output 'Mailpit       http://127.0.0.1:18025' }
             return
         }
     } catch { }

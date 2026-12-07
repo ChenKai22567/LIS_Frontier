@@ -1,11 +1,12 @@
 from datetime import date
+from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select, update
 from sqlalchemy.orm import Session
 
-from app import accounts
+from app import accounts, reader_mail
 from app.database import Base, get_db
 from app.main import app
 from app.models import (
@@ -79,6 +80,44 @@ def verify(client, mail, email, purpose):
     assert response.status_code == 200
     assert client.post("/api/v1/auth/verify", json=data).status_code == 400
     return {"email": email, "grant": response.json()["grant"], "password": "test-password-123"}
+
+
+def test_verification_mail_respects_daily_limit(readers, monkeypatch):
+    alice, _, mail, _ = readers
+    monkeypatch.setattr(accounts.get_settings(), "mail_daily_limit", 1)
+    for email, status in (("first@example.com", 202), ("second@example.com", 429)):
+        response = alice.post("/api/v1/auth/code", json={"email": email, "purpose": "register"})
+        assert response.status_code == status
+    assert set(mail) == {("first@example.com", "register")}
+
+
+def test_resend_smtp_uses_starttls_and_a_unique_idempotency_key(monkeypatch):
+    settings = reader_mail.get_settings()
+    for field, value in {
+        "smtp_host": "smtp.resend.com",
+        "smtp_port": 587,
+        "smtp_starttls": True,
+        "smtp_user": "resend",
+        "smtp_password": "test-password",
+        "mail_from": "LIS Frontier <verify@example.com>",
+    }.items():
+        monkeypatch.setattr(settings, field, value)
+    smtp = MagicMock()
+    connection = smtp.return_value.__enter__.return_value
+    monkeypatch.setattr(reader_mail.smtplib, "SMTP", smtp)
+
+    reader_mail.send_code("reader@example.com", "register", "000123", "zh")
+    reader_mail.send_code("reader@example.com", "reset", "000456", "en")
+
+    smtp.assert_called_with("smtp.resend.com", 587, timeout=10)
+    connection.login.assert_called_with("resend", "test-password")
+    assert connection.starttls.call_count == 2
+    assert [call[0] for call in connection.method_calls] == ["starttls", "login", "send_message"] * 2
+    registration, reset = [call.args[0] for call in connection.send_message.call_args_list]
+    assert registration["Resend-Idempotency-Key"].startswith("lis-verification/")
+    assert registration["Resend-Idempotency-Key"] != reset["Resend-Idempotency-Key"]
+    assert "000123" in registration.get_content()
+    assert "000456" in reset.get_content()
 
 
 def test_accounts_sessions_and_favorites(readers):
